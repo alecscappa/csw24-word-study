@@ -1723,9 +1723,9 @@ function practicePlay(pool, o, opts, wire) {
   // before marking: ✗ | ✓. After ✓: ✗ | Next (green). After ✗: ✓ | Next (orange).
   const marks = () => {
     const v = P.done && P.verdict, a = $("#pAlt"), m = $("#pMain");
-    a.className = `btn mk ${v && !v.ok ? "yes" : "no"}`; a.innerHTML = `${v && !v.ok ? "✓" : "✗"}${v ? "" : `<span class="tx sm">Didn't know</span>`}${key("1")}`;
+    a.className = `btn mk ${v && !v.ok ? "yes" : "no"}`; a.innerHTML = `${v && !v.ok ? "✓" : "✗"}${key("1")}`;
     a.setAttribute("aria-label", v ? (v.ok ? "Switch to didn't know" : "Switch to knew it") : "Didn't know");
-    m.className = `btn mk ${v ? (v.ok ? "yes on" : "no on") : "yes"}`; m.innerHTML = v ? `<span class="tx">Next</span>${key("↵")}` : SET.hideCount ? `<span class="tx">Done</span>${key("2")}` : `✓<span class="tx sm">Knew it</span>${key("2")}`;
+    m.className = `btn mk ${v ? (v.ok ? "yes on" : "no on") : "yes"}`; m.innerHTML = v ? `<span class="tx">Next</span>${key("↵")}` : SET.hideCount ? `<span class="tx">Done</span>${key("2")}` : `✓${key("2")}`;
     m.setAttribute("aria-label", v ? "Next card" : SET.hideCount ? "Done, check my answers" : "Knew it");
   };
   // with the count hidden the card never ends by itself: that would give away that words are still left
