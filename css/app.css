@@ -410,8 +410,6 @@ body.sheet-open { overflow: hidden; }
 .thumb .btn.mk { font-size: 1.5rem; line-height: 1; display: flex; align-items: center; justify-content: center; }
 .thumb .mk kbd { font-size: .72rem; }
 .thumb .mk .tx { font: 700 1.1rem var(--display); }
-/* ✗ Didn't know / ✓ Knew it: a word beside the mark, so what it does is clear */
-.thumb .mk .tx.sm { font: 600 .86rem var(--display); margin-left: 6px; }
 /* phone-only buttons (the stats button: computers have the stats panel instead) */
 @media (min-width: 621px) { .phone-only { display: none !important; } }
 .thumb kbd { font: .72rem var(--mono); border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; margin-left: 6px; opacity: .6; }

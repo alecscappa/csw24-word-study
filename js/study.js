@@ -1186,12 +1186,12 @@ function drawQuestion() {
   // (green if right, orange if wrong) and the left one switches the mark.
   // ✓ means "knew it" for anagrams and hooks; for definitions it checks what was typed.
   // with the count hidden, ✓ becomes Done: it checks what was found, and a question never ends by itself
-  const key = k => `<kbd>${k}</kbd>`, tx = t => `<span class="tx">${t}</span>`, sm = t => `<span class="tx sm">${t}</span>`, counted = hide && (mode === "anagram" || mode === "pattern");
+  const key = k => `<kbd>${k}</kbd>`, tx = t => `<span class="tx">${t}</span>`, counted = hide && (mode === "anagram" || mode === "pattern");
   Q.marks = () => {
     const v = Q.answered ? Q.ok : null, a = $("#qAlt"), m = $("#qMain"), ph = mode === "phony" && v === null;
-    a.className = `btn mk ${v === false ? "yes" : "no"}`; a.innerHTML = ph ? `${tx("Phony")}${key("P")}` : `${v === false ? "✓" : "✗"}${v === null ? sm("Didn't know") : ""}${key("1")}`;
+    a.className = `btn mk ${v === false ? "yes" : "no"}`; a.innerHTML = ph ? `${tx("Phony")}${key("P")}` : `${v === false ? "✓" : "✗"}${key("1")}`;
     a.setAttribute("aria-label", ph ? "Phony" : v === null ? "Didn't know" : v ? "Switch to wrong" : "Switch to right");
-    m.className = `btn mk ${v === null ? "yes" : v ? "yes on" : "no on"}`; m.innerHTML = ph ? `${tx("Valid")}${key("V")}` : v === null ? (counted ? `${tx("Done")}${key("2")}` : `✓${sm(mode === "anagram" || mode === "pattern" || mode === "hooks" ? "Knew it" : "Check")}${key("2")}`) : `${tx(Q.i + 1 < Q.qs.length ? "Next" : "Finish")}${key("↵")}`;
+    m.className = `btn mk ${v === null ? "yes" : v ? "yes on" : "no on"}`; m.innerHTML = ph ? `${tx("Valid")}${key("V")}` : v === null ? (counted ? `${tx("Done")}${key("2")}` : `✓${key("2")}`) : `${tx(Q.i + 1 < Q.qs.length ? "Next" : "Finish")}${key("↵")}`;
     m.setAttribute("aria-label", ph ? "Valid" : v === null ? (mode === "anagram" && !hide ? "Knew it" : "Check") : "Next question");
   };
   Q.marks();
