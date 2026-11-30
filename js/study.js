@@ -168,7 +168,7 @@ async function fetchOnline(w) {
 
 // ---------- search ----------
 // lens = the lengths picked with the chips; min and max are still understood (Practice uses them) but not shown
-const SEARCH_DEFAULT = { pattern: "", rack: "", mode: "exact", lens: "", min: "", max: "", starts: "", ends: "", contains: "", incl: "", excl: "", def: "", group: "", anas: "", vows: "", dbls: "", pfrom: "", pto: "", pby: "rank", plax: "", from: "", to: "" };
+const SEARCH_DEFAULT = { pattern: "", rack: "", mode: "exact", lens: "", min: "", max: "", starts: "", ends: "", contains: "", incl: "", excl: "", def: "", group: "", anas: "", vows: "", dbls: "", shape: "", pfrom: "", pto: "", pby: "rank", plax: "", from: "", to: "" };
 let searchState = Object.fromEntries(Object.keys(SEARCH_DEFAULT).map(k => [k, store.get("search", {})[k] ?? SEARCH_DEFAULT[k]]));
 if (store.get("search", {}).top && !searchState.pto) searchState.pto = store.get("search", {}).top;
 if (!groupOf(searchState.group) || groupOf(searchState.group).special) searchState.group = "";
@@ -196,12 +196,16 @@ function patternRegex(p) {
   }
   try { return new RegExp("^" + out + "$"); } catch { return null; }
 }
+// a vowel/consonant shape: C a consonant, V a vowel (Y counts as a consonant), ? or . any letter, * any number of letters
+const shapeRegex = p => /^[CV?.*]+$/.test(p) ? new RegExp("^" + [...p].map(c => c === "C" ? "[^AEIOU]" : c === "V" ? "[AEIOU]" : c === "*" ? "[A-Z]*" : "[A-Z]").join("") + "$") : null;
 function runSearch(s) {
   const up = v => (v || "").toUpperCase().replace(/[^A-Z?.*\[\]^]/g, "");
   const letters = v => (v || "").toUpperCase().replace(/[^A-Z]/g, "");
   const pat = up(s.pattern), rack = up(s.rack).replace(/[^A-Z?]/g, "");
   const re = pat ? patternRegex(pat) : null;
   if (pat && !re) return { error: "That pattern isn't valid. Use letters, . or ?, *, and [ABC] sets." };
+  const shp = (s.shape || "").toUpperCase().replace(/\s/g, ""), shRe = shp ? shapeRegex(shp) : null;
+  if (shp && !shRe) return { error: "That shape isn't valid. Use C for a consonant, V for a vowel, ? for any letter and * for any number." };
   const min = +s.min || 0, max = +s.max || 99, lens = new Set(lensOf(s.lens));
   const starts = letters(s.starts), ends = letters(s.ends), contains = letters(s.contains);
   const incl = counts(letters(s.incl)), excl = new Set(letters(s.excl));
@@ -223,6 +227,7 @@ function runSearch(s) {
     if (ends && !w.endsWith(ends)) continue;
     if (contains && !w.includes(contains)) continue;
     if (re && !re.test(w)) continue;
+    if (shRe && !shRe.test(w)) continue;
     if (open) masks.set(w, open.map(o => o && "up"));
     if (excl.size && [...w].some(c => excl.has(c))) continue;
     if (vr) { const n = vowels(w); if (n < vr[0] || n > vr[1]) continue; }
@@ -313,12 +318,13 @@ function searchSecs(s) {
         ${f("excl", "Must exclude", "e.g. AEIOU")}
         ${f("anas", "Anagrams", "e.g. 3, 2-4 or 5+")}
         ${f("vows", "Vowels", "e.g. 1, 2-3 or 4+", "A, E, I, O and U")}
+        ${f("shape", "Shape", "e.g. CCVV or CC??", "C consonant, V vowel (Y is a C), ? any letter, * any number")}
         ${f("dbls", "Double letters", "e.g. 1, 2 or 2+", "Side by side, like LL and OO")}
         ${likelyField("s_p", s.pfrom, s.pto, s.pby, s.plax)}
       </div>`,
   };
 }
-const SEARCH_SECS = { group: ["Group and length", ["group", "lens"]], narrow: ["Filters", ["def", "starts", "ends", "contains", "incl", "excl", "anas", "vows", "dbls", "pfrom", "pto", "pby", "plax"]] };
+const SEARCH_SECS = { group: ["Group and length", ["group", "lens"]], narrow: ["Filters", ["def", "starts", "ends", "contains", "incl", "excl", "anas", "vows", "dbls", "shape", "pfrom", "pto", "pby", "plax"]] };
 // pages of words (Search, lists, folders, My words): scrolling down first takes the page up under the header, so the
 // filters and buttons go out of sight and the words' card fills the window; only then does the card scroll. Going
 // back up, the card scrolls to its top and then the rest comes back down. The card is looked up each time, since
@@ -501,7 +507,7 @@ function accSummary(key, s = searchState) {
     group: [groupOf(s.group)?.name, lensText(s.lens)],
     letters: [s.pattern && patLabel(s.pattern), s.rack && `${s.mode === "swap" ? "swap one in" : "rack"} ${up(s.rack)}`],
     narrow: [s.def && `“${s.def}”`, s.starts && `${up(s.starts)}…`, s.ends && `…${up(s.ends)}`, s.contains && `has ${up(s.contains)}`,
-      s.incl && `uses ${up(s.incl)}`, s.excl && `no ${up(s.excl)}`, anaText(s.anas).toLowerCase(), vowText(s.vows), dblText(s.dbls), likelyText(s.pfrom, s.pto, s.pby, s.plax).toLowerCase()],
+      s.incl && `uses ${up(s.incl)}`, s.excl && `no ${up(s.excl)}`, anaText(s.anas).toLowerCase(), vowText(s.vows), s.shape && `shape ${up(s.shape)}`, dblText(s.dbls), likelyText(s.pfrom, s.pto, s.pby, s.plax).toLowerCase()],
   }[key];
   return parts.filter(Boolean).join(" · ");
 }
@@ -540,7 +546,7 @@ function searchPhone() {
     ["group", groupOf(s.group)?.name, ["group"]], ["narrow", s.def && `“${s.def}”`, ["def"]],
     ["bar", s.pattern && patLabel(s.pattern), ["pattern"]], ["bar", s.rack && `Rack ${up(s.rack)}${s.mode === "build" ? " · subanagram" : s.mode === "super" ? " · superanagram" : s.mode === "swap" ? " · swap one" : ""}`, ["rack", "mode"]],
     ["group", lensText(s.lens), ["lens"]], ["narrow", s.starts && `${up(s.starts)}…`, ["starts"]], ["narrow", s.ends && `…${up(s.ends)}`, ["ends"]],
-    ["narrow", s.contains && `Has ${up(s.contains)}`, ["contains"]], ["narrow", s.incl && `Uses ${up(s.incl)}`, ["incl"]], ["narrow", s.excl && `No ${up(s.excl)}`, ["excl"]], ["narrow", anaText(s.anas), ["anas"]], ["narrow", vowText(s.vows), ["vows"]], ["narrow", dblText(s.dbls), ["dbls"]], ["narrow", likelyText(s.pfrom, s.pto, s.pby, s.plax), ["pfrom", "pto", "pby", "plax"]],
+    ["narrow", s.contains && `Has ${up(s.contains)}`, ["contains"]], ["narrow", s.incl && `Uses ${up(s.incl)}`, ["incl"]], ["narrow", s.excl && `No ${up(s.excl)}`, ["excl"]], ["narrow", anaText(s.anas), ["anas"]], ["narrow", vowText(s.vows), ["vows"]], ["narrow", s.shape && `Shape ${up(s.shape)}`, ["shape"]], ["narrow", dblText(s.dbls), ["dbls"]], ["narrow", likelyText(s.pfrom, s.pto, s.pby, s.plax), ["pfrom", "pto", "pby", "plax"]],
   ].filter(c => c[1]);
   const secs = searchSecs(s);
   $("#view").innerHTML = `${searchTabsHTML()}
@@ -1363,7 +1369,7 @@ const saveP = () => store.set("psess", { key: P.key, streak: P.streak, solved: P
 // ok: the card's mark once it's marked (null before)
 const saveCard = () => store.set("pcur", { key: P.key, letters: P.letters, found: P.found, ok: P.verdict ? P.verdict.ok : null, rack: P.rack, size: P.size, all: P.all, want: P.want });
 // practice options: where words come from + the same filters as Search
-const PO_DEFAULT = { mode: "anagram", by: "rank", lax: false, src: "", lens: [7], top: "", starts: "", ends: "", contains: "", incl: "", excl: "", pattern: "", from: "", to: "", anas: "", order: "rand", rev: false,
+const PO_DEFAULT = { mode: "anagram", by: "rank", lax: false, src: "", lens: [7], top: "", starts: "", ends: "", contains: "", incl: "", excl: "", pattern: "", shape: "", from: "", to: "", anas: "", order: "rand", rev: false,
   hSide: "fb", hCount: [], hNone: false, hTakes: "", hNoS: false, pFits: [], pGap: [], pPhony: "", dHint: "len", dPick: false,
   sLen: "", sMix: false, sMiss: false, sTime: "" };
 // the saved options, with a single length from before the length chips turned into a list
@@ -1388,7 +1394,7 @@ function practicePool(o) {
   const key = JSON.stringify(o) + (o.sMiss ? "q" + getPQ().items.length : "") + (o.src.startsWith("my:") || folder || o.starOnly || o.skipKnown ? getStars().length + ":" + store.get("missed", []).length + ":" + practiceLast().length + ":" + (folder ? fWords(folder).join() + ":" + (folder.crossed || []).length + folder.own : "") + ":" + getKnown().length : "");
   if (poolCache.key === key) return poolCache.pool;
   const g = o.src.startsWith("g:") ? o.src.slice(2) : "";
-  const r = runSearch({ ...SEARCH_DEFAULT, group: g, lens: o.lens.join(","), starts: o.starts, ends: o.ends, contains: o.contains, incl: o.incl, excl: o.excl, pattern: o.pattern, anas: o.anas });
+  const r = runSearch({ ...SEARCH_DEFAULT, group: g, lens: o.lens.join(","), starts: o.starts, ends: o.ends, contains: o.contains, incl: o.incl, excl: o.excl, pattern: o.pattern, shape: o.shape, anas: o.anas });
   let pool = r.words || [];
   const mine = folder ? fWords(folder) : { "my:stars": getStars(), "my:missed": store.get("missed", []), "my:last": practiceLast() }[o.src];
   if (mine) { const set = new Set(mine); pool = pool.filter(w => set.has(w)); }
@@ -1573,7 +1579,7 @@ VIEWS.practice = () => {
         ${tf("starts", "Starts with", "e.g. UN")}${tf("ends", "Ends with", "e.g. ING")}${tf("contains", "Contains in a row", "e.g. QI")}
         <div class="field"><span class="flabel">Starred</span><label class="check"><input type="checkbox" id="po_star" ${o.starOnly ? "checked" : ""}> Only words I've starred</label>
           <label class="check"><input type="checkbox" id="po_known" ${o.skipKnown ? "checked" : ""}> Leave out words I've crossed off</label></div>
-        ${tf("incl", "Must include", "e.g. Z")}${tf("excl", "Must exclude", "e.g. S")}${tf("pattern", "Pattern", "e.g. .A.E*")}
+        ${tf("incl", "Must include", "e.g. Z")}${tf("excl", "Must exclude", "e.g. S")}${tf("pattern", "Pattern", "e.g. .A.E*")}${tf("shape", "Shape", "e.g. CCVV or CC??")}
         ${tf("anas", "Anagrams", "e.g. 3, 2-4 or 5+")}
       </div>
       <div style="margin-top:14px">${likelyField("po_", o.from, o.to, o.by, o.lax)}</div>
@@ -1600,7 +1606,7 @@ VIEWS.practice = () => {
     $("#view").querySelectorAll("[data-pset]").forEach(b => b.onclick = () => put(b.dataset.pset, b.dataset.pval));
     $("#view").querySelectorAll("[data-ptog]").forEach(b => b.onclick = () => { const k = b.dataset.ptog, a = latest()[k], x = b.dataset.pval; put(k, a.includes(x) ? a.filter(y => y !== x) : [...a, x]); });
     $("#view").querySelectorAll("[data-pchk]").forEach(c => c.onchange = () => put(c.dataset.pchk, c.checked));
-    const gather = () => { const n = { ...practiceOpts() }; for (const k of ["src", "starts", "ends", "contains", "incl", "excl", "pattern", "anas", "from", "to", "by", "hTakes"]) if ($("#po_" + k)) n[k] = $("#po_" + k).value.trim(); n.lax = $("#po_lax").checked; n.lens = lensOf($("#po_lens").value); return n; };
+    const gather = () => { const n = { ...practiceOpts() }; for (const k of ["src", "starts", "ends", "contains", "incl", "excl", "pattern", "shape", "anas", "from", "to", "by", "hTakes"]) if ($("#po_" + k)) n[k] = $("#po_" + k).value.trim(); n.lax = $("#po_lax").checked; n.lens = lensOf($("#po_lens").value); return n; };
     let timer = 0;
     const read = () => { clearTimeout(timer); poSoft = null; saveSettings({ practice: gather() }); VIEWS.practice(); };
     // while typing, save and refresh the counts without redrawing, so the box and a phone's keyboard stay put
@@ -1681,7 +1687,7 @@ function practicePlay(pool, o, opts, wire) {
   if (target && o.mode !== "recall" && P.seen >= target) return practiceDone(o, top, sh, wireTop, pr);
   if (o.mode === "hooks" || o.mode === "pattern") return practiceLetters(pool, o, top, sh, wireTop, pr);
   if (o.mode === "phony" || o.mode === "def") return practiceWord(pool, o, top, sh, wireTop, pr);
-  if (o.mode === "recall") return practiceRecall(pool, o, top, sh, wireTop, pr, [src || "Any word", lensLabel(o), likelyText(o.from, o.to, o.by, o.lax), anaText(o.anas), o.starOnly && "★ only", o.starts && `starts ${o.starts}`, o.ends && `ends ${o.ends}`, o.contains && `contains ${o.contains}`, o.incl && `with ${o.incl}`, o.excl && `without ${o.excl}`, o.pattern && `pattern ${o.pattern}`].filter(Boolean).join(" · "));
+  if (o.mode === "recall") return practiceRecall(pool, o, top, sh, wireTop, pr, [src || "Any word", lensLabel(o), likelyText(o.from, o.to, o.by, o.lax), anaText(o.anas), o.starOnly && "★ only", o.starts && `starts ${o.starts}`, o.ends && `ends ${o.ends}`, o.contains && `contains ${o.contains}`, o.incl && `with ${o.incl}`, o.excl && `without ${o.excl}`, o.pattern && `pattern ${o.pattern}`, o.shape && `shape ${o.shape}`].filter(Boolean).join(" · "));
   // the card left last time (same options) comes back with its found words, and its mark if it was marked;
   // otherwise deal a new one
   const cur = store.get("pcur");
