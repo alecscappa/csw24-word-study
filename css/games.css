@@ -168,3 +168,24 @@ details[open] > summary.rr-head { margin-bottom: 8px; }
 .gm-row.rr-rack { --wood: color-mix(in srgb, var(--accent) 55%, #4a2e18); width: fit-content; max-width: 100%; margin-inline: auto; padding: 6px 10px 13px; border-radius: 6px 6px 10px 10px;
   background: linear-gradient(180deg, transparent 0 52%, var(--wood) 52%); box-shadow: inset 0 -5px 0 color-mix(in srgb, #000 22%, transparent), 0 3px 6px -3px color-mix(in srgb, #000 45%, transparent); box-sizing: border-box; }
 .rr-rack .gm-t { width: min(46px, calc((100vw - 104px) / var(--n))); height: min(46px, calc((100vw - 104px) / var(--n))); }
+/* Rack Rummage play: one column on a phone; on a computer the rack in the middle, spread down the window, and the
+   words found in a panel on the right, like Practice */
+.rr-grid { display: flex; flex-direction: column; gap: 12px; }
+.rr-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.rr-rail .words { justify-content: center; }
+.rr-rail:has(.words:empty) { display: none; }
+@media (min-width: 621px) {
+  .rr-rack .gm-t { width: 58px; height: 58px; font-size: 1.9rem; }
+  .rr-play .gm-stage { padding-block: clamp(22px, 6vh, 64px); }
+  .rr-play .rr-form { max-width: 460px; margin-inline: auto; margin-top: clamp(14px, 4vh, 40px); }
+  .rr-play .gm-msg { margin-block: clamp(10px, 3vh, 28px); }
+  .rr-main { gap: clamp(12px, 3vh, 28px); }
+}
+@media (min-width: 861px) {
+  .gm.rr-play { max-width: 1000px; }
+  .rr-grid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 20px; align-items: start; }
+  .rr-rail { position: sticky; top: 16px; max-height: calc(100dvh - 120px); overflow-y: auto; }
+  .rr-rail:has(.words:empty) { display: block; }
+  .rr-rail .words { justify-content: flex-start; }
+  .rr-rail .words:empty::before { content: "Words you find show here."; color: var(--muted); font-size: .85rem; }
+}

@@ -750,14 +750,17 @@ function viewRack() {
     gmPut("rack", G); document.onkeydown = null;
     if (G.done) return drawEnd();
     const left = G.words.length - G.found.length;
-    $("#view").innerHTML = `<div class="gm">${gmTop("Rack Rummage", `<b>${G.found.length}</b> of ${G.words.length}`)}${pills()}
-      <div class="gm-stage card">${gmTiles(G.rack, null, null, "rr-rack")}
-        <form id="rrForm" class="rr-form" autocomplete="off"><input id="rrIn" class="qinput" placeholder="type a word" spellcheck="false" autocorrect="off" autocapitalize="characters" aria-label="A word from these tiles"></form>
-        <p class="gm-msg ${G.msg ? "no" : ""}" id="rrMsg">${esc(G.msg) || `${left} word${left === 1 ? "" : "s"} to find`}</p>
-        <div class="words" id="rrFound" style="justify-content:center"></div>
-        <p class="small" style="margin:8px 0 0">Real words go in as you type them. Drag the tiles to move them.</p>
+    // on a computer: the rack in the middle and the words found in a panel on the right, like Practice
+    $("#view").innerHTML = `<div class="gm rr-play">${gmTop("Rack Rummage", `<b>${G.found.length}</b> of ${G.words.length}`)}${pills()}
+      <div class="rr-grid"><div class="rr-main">
+        <div class="gm-stage card">${gmTiles(G.rack, null, null, "rr-rack")}
+          <form id="rrForm" class="rr-form" autocomplete="off"><input id="rrIn" class="qinput" placeholder="type a word" spellcheck="false" autocorrect="off" autocapitalize="characters" aria-label="A word from these tiles"></form>
+          <p class="gm-msg ${G.msg ? "no" : ""}" id="rrMsg">${esc(G.msg) || `${left} word${left === 1 ? "" : "s"} to find`}</p>
+          <p class="small" style="margin:0">Real words go in as you type them. Drag the tiles to move them.</p>
+        </div>
+        <div class="gm-acts"><button type="button" class="btn" id="rrShuf">Shuffle tiles</button><button type="button" class="btn primary" id="rrShow">Show answers</button></div>
       </div>
-      <div class="gm-acts"><button type="button" class="btn" id="rrShuf">Shuffle tiles</button><button type="button" class="btn primary" id="rrShow">Show answers</button></div></div>`;
+      <aside class="card rr-rail"><p class="lbl" style="margin:0 0 8px">Found</p><div class="words" id="rrFound"></div></aside></div></div>`;
     $("#rrForm").onsubmit = ev => { ev.preventDefault(); add($("#rrIn").value); };
     $("#rrIn").oninput = typed;
     $("#rrIn").onkeydown = ev => { if (ev.key === " ") { ev.preventDefault(); add($("#rrIn").value); } };
