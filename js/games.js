@@ -9,6 +9,7 @@ const MINIGAMES = [
   { id: "boss", name: "Word Boss", blurb: "Your missed words form a monster. Right answers hit it, wrong ones heal it.", stat: g => `${g.best ? `${g.best} beaten` : `${g.plays} fought`}` },
   { id: "story", name: "Silly Story", blurb: "Tie three hard words into one daft sentence, then fill in the blanks later.", stat: g => `${g.plays} written` },
   { id: "quartets", name: "Quartets", blurb: "Sixteen words, four secret groups. Sort them by meaning, hooks and more.", stat: g => `Best ${g.best}/4` },
+  { id: "rack", name: "Rack Rummage", blurb: "Seven tiles: list every word they make. See what you missed, and the lists it's in.", stat: g => `${g.plays} rack${g.plays === 1 ? "" : "s"}` },
 ];
 const gmSetup = () => ({ src: "", lens: [], skipKnown: false, ...store.get("gameSetup", {}) });
 let gmMemo = { key: null, words: [] };
@@ -50,6 +51,7 @@ const gmArt = {
   walk: `<div class="gm-art steps"><i class="mt">C</i><i class="mt up1">A</i><i class="mt up2">T</i></div>`,
   boss: `<div class="gm-art">${bossArt(1, 54)}</div>`,
   story: `<div class="gm-art"><svg viewBox="0 0 64 54" width="64" height="54" aria-hidden="true"><path d="M6 8h52a4 4 0 0 1 4 4v24a4 4 0 0 1-4 4H26L14 51v-11H6a4 4 0 0 1-4-4V12a4 4 0 0 1 4-4z" fill="var(--tile)" stroke="var(--line)"/><path d="M12 19h40M12 29h26" stroke="var(--ink)" stroke-width="3" stroke-linecap="round" opacity=".55"/></svg></div>`,
+  rack: `<div class="gm-art rr-art"><i class="mt">R</i><i class="mt">A</i><i class="mt">C</i><i class="mt">K</i></div>`,
   quartets: `<div class="gm-art grid"><i class="mt"></i><i class="mt on"></i><i class="mt on"></i><i class="mt"></i></div>`,
 };
 // the monster: it looks crosser as its health runs out
@@ -85,7 +87,7 @@ function gamesHome() {
 }
 VIEWS.games = arg => {
   document.body.classList.toggle("full", !!arg);
-  const f = { fixer: viewFixer, walk: viewWalk, boss: viewBoss, story: viewStory, quartets: viewQuartets }[arg];
+  const f = { fixer: viewFixer, walk: viewWalk, boss: viewBoss, story: viewStory, quartets: viewQuartets, rack: viewRack }[arg];
   (f || gamesHome)();
 };
 
@@ -557,6 +559,122 @@ function viewQuartets() {
       <details class="card"><summary class="lbl" style="cursor:pointer;margin:0">What the words mean</summary><div class="rows" style="margin-top:8px">${G.groups.flatMap(g => g.words).map(w => rowHTML(w)).join("")}</div></details>
       <div class="gm-acts"><button type="button" class="btn primary" id="qtNew">New quartets</button><a class="btn" href="#games">All games</a></div></div>`;
     $("#qtNew").onclick = fresh;
+    wirePills();
+  };
+  draw();
+}
+
+// ---------- Rack Rummage: seven tiles, type every word of 3 or more letters they make. The answers show what you
+// missed, sorted into bingos, power-tile plays, vowel dumps and consonant dumps, with the lists each word is in. Its
+// racks come from a full bag (no blanks), not from the Words from choice. A tally of each kind, kept across racks,
+// says which kind you miss most ----------
+if (typeof SYNC_KEYS !== "undefined") SYNC_KEYS.push("rackStats");
+const RR_KINDS = [["rand", "Random"], ["bingo", "Bingo-ish"], ["vowels", "Too many vowels"], ["cons", "Too many consonants"], ["power", "Power tiles"]];
+const RR_BAG = Object.entries(BAG).map(([c, n]) => c.repeat(n)).join("");
+// each word goes in the first kind it fits: a bingo uses all seven; a vowel dump is at least 60% vowels (the
+// Vowel-heavy words rule); a consonant dump has 4 or more letters and one vowel at most
+const RR_CATS = [
+  { id: "bingo", name: "Bingos", one: "bingo", test: w => w.length === 7 },
+  { id: "power", name: "Power-tile plays", one: "power-tile play", test: w => /[JQXZ]/.test(w) },
+  { id: "vdump", name: "Vowel dumps", one: "vowel dump", test: w => vowels(w) / w.length >= 0.6 },
+  { id: "cdump", name: "Consonant dumps", one: "consonant dump", test: w => w.length >= 4 && vowels(w) <= 1 },
+  { id: "other", name: "Everything else", one: "other word", test: () => true },
+];
+const rrCat = w => RR_CATS.find(c => c.test(w)).id;
+const rrWords = rack => { const rc = counts(rack), out = []; for (let n = 3; n <= rack.length; n++) for (const w of BYLEN[n] || []) if (!blanksNeeded(w, rc)) out.push(w); return out; };
+const RR_OK = { rand: () => true, bingo: r => ANA.has(alpha(r)), vowels: r => vowels(r) >= 5, cons: r => vowels(r) <= 1, power: r => /[JQXZ]/.test(r) };
+function dealRack(kind) {
+  for (let i = 0; i < 2000; i++) {
+    const rack = shuffle([...RR_BAG]).slice(0, 7).join("");
+    if (!RR_OK[kind](rack)) continue;
+    const words = rrWords(rack);
+    if (words.length >= 3) return { kind, rack, words, found: [], phonies: [], msg: "", done: false, saved: false };
+  }
+  return null;
+}
+// lists a word is in, leaving out the ones that are just "every word of this length" or "every J word"
+const RR_BROAD = new Set(["twos", "threes", "fours", "fives", "sixes", "sevens", "eights", "jqxz", "j", "q", "x", "z", "new"]);
+const rrLists = w => GROUPS.filter(g => g.id && g.test && !g.special && !RR_BROAD.has(g.id) && g.test(w, DICT.get(w)));
+const rrStats = () => ({ racks: 0, cats: {}, ...store.get("rackStats", {}) });
+// across racks: each kind's share found, and the one you miss most (once you've seen at least 5 of it)
+function rrTally() {
+  const s = rrStats(); if (!s.racks) return "";
+  const parts = RR_CATS.filter(c => s.cats[c.id]?.t).map(c => ({ c, f: s.cats[c.id].f, t: s.cats[c.id].t, pct: Math.round(s.cats[c.id].f / s.cats[c.id].t * 100) }));
+  const worst = parts.filter(p => p.t >= 5 && p.c.id !== "other").sort((a, b) => a.pct - b.pct)[0];
+  return `<div class="card rr-tally"><p class="lbl" style="margin:0 0 6px">Across ${s.racks.toLocaleString()} rack${s.racks === 1 ? "" : "s"}</p>
+    <div class="rr-bars">${parts.map(p => `<div class="rr-bar"><span>${p.c.name}</span><div class="gm-hp"><div style="width:${p.pct}%"></div></div><b>${p.pct}%</b></div>`).join("")}</div>
+    ${worst ? `<p class="small" style="margin:8px 0 0">You miss <b>${worst.c.name.toLowerCase()}</b> most: ${worst.f.toLocaleString()} found of ${worst.t.toLocaleString()}.</p>` : ""}</div>`;
+}
+function viewRack() {
+  let kind = store.get("rackKind", "rand"), G = gmGet("rack");
+  if (!G) G = dealRack(kind);
+  if (!G) return gmEmpty("Rack Rummage", "Couldn't deal a rack. Try another kind.");
+  const fresh = () => { G = dealRack(kind); if (!G) return viewRack(); draw(); window.scrollTo(0, 0); };
+  const pills = () => `<div class="copts">${RR_KINDS.map(([k, n]) => `<button type="button" class="pill ${kind === k ? "on" : ""}" data-rrkind="${k}">${n}</button>`).join("")}</div>`;
+  const wirePills = () => $("#view").querySelectorAll("[data-rrkind]").forEach(b => b.onclick = () => { kind = b.dataset.rrkind; store.set("rackKind", kind); fresh(); });
+  const add = raw => {
+    const w = raw.toUpperCase().replace(/[^A-Z]/g, "");
+    if (!w) return;
+    const rc = counts(G.rack);
+    G.msg = w.length < 3 ? "3 letters or more" : blanksNeeded(w, rc) ? `${w} needs tiles you don't have` : G.found.includes(w) ? `You have ${w} already` : "";
+    if (!G.msg && !DICT.has(w)) { G.msg = `${w} isn't a word`; if (!G.phonies.includes(w)) G.phonies.push(w); }
+    else if (!G.msg) G.found.push(w);
+    draw(); $("#rrIn")?.focus();
+    if (G.msg) gmShake($("#rrMsg"));
+  };
+  const finish = () => {
+    G.done = true;
+    const s = rrStats(), found = new Set(G.found);
+    s.racks++;
+    for (const w of G.words) { const c = (s.cats[rrCat(w)] ||= { f: 0, t: 0 }); c.t++; if (found.has(w)) c.f++; }
+    store.set("rackStats", s);
+    gmDone("rack", G.found.length);
+    draw(); window.scrollTo(0, 0);
+  };
+  const draw = () => {
+    gmPut("rack", G); document.onkeydown = null;
+    if (G.done) return drawEnd();
+    const left = G.words.length - G.found.length;
+    $("#view").innerHTML = `<div class="gm">${gmTop("Rack Rummage", `<b>${G.found.length}</b> of ${G.words.length}`)}${pills()}
+      <div class="gm-stage card">${gmTiles(G.rack, null, null, "rr-rack")}
+        <form id="rrForm" class="rr-form" autocomplete="off"><input id="rrIn" class="qinput" placeholder="type a word, then Enter" spellcheck="false" autocorrect="off" autocapitalize="characters" aria-label="A word from these tiles"><button type="submit" class="btn primary">Add</button></form>
+        <p class="gm-msg ${G.msg ? "no" : ""}" id="rrMsg">${esc(G.msg) || `${left} word${left === 1 ? "" : "s"} of 3 letters or more to find`}</p>
+        ${G.found.length ? `<div class="words" style="justify-content:center">${[...G.found].sort((a, b) => a.length - b.length || (a < b ? -1 : 1)).map(w => `<span class="w">${w}</span>`).join("")}</div>` : ""}
+      </div>
+      <div class="gm-acts"><button type="button" class="btn" id="rrShuf">Shuffle tiles</button><button type="button" class="btn primary" id="rrShow">Show answers</button></div></div>`;
+    $("#rrForm").onsubmit = ev => { ev.preventDefault(); add($("#rrIn").value); };
+    $("#rrShuf").onclick = () => { G.rack = shuffle([...G.rack]).join(""); draw(); };
+    $("#rrShow").onclick = finish;
+    $("#view").querySelectorAll(".rr-rack [data-t]").forEach(t => t.onclick = () => { const i = $("#rrIn"); i.value += G.rack[+t.dataset.t]; i.focus(); });
+    wirePills();
+    if (matchMedia("(pointer: fine)").matches) $("#rrIn").focus();
+  };
+  const drawEnd = () => {
+    const found = new Set(G.found), missed = G.words.filter(w => !found.has(w));
+    const lists = new Map(missed.map(w => [w, rrLists(w)]));
+    // the lists that hold the most of the words you missed
+    const tally = new Map();
+    for (const ls of lists.values()) for (const g of ls) tally.set(g, (tally.get(g) || 0) + 1);
+    const study = [...tally].sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const missRow = w => `<div class="rr-miss"><a class="w" href="#w/${w}" title="${esc(DICT.get(w)?.d)}">${w}</a><span class="rr-ls">${lists.get(w).slice(0, 3).map(g => `<a class="badge plain" href="#lists/${g.id}">${esc(g.name)}</a>`).join("") || `<span class="small">not in a list</span>`}</span></div>`;
+    const sections = RR_CATS.map(c => {
+      const all = G.words.filter(w => rrCat(w) === c.id); if (!all.length) return "";
+      const got = all.filter(w => found.has(w)), miss = all.filter(w => !found.has(w)).sort((a, b) => b.length - a.length || DICT.get(a).p - DICT.get(b).p);
+      const head = `<b>${c.name}</b><span class="small">found ${got.length} of ${all.length}</span>`;
+      const body = `${got.length ? `<div class="words">${got.map(chip).join("")}</div>` : ""}${miss.length ? `<div class="rr-misses">${miss.map(missRow).join("")}</div>` : `<p class="small" style="margin:6px 0 0">You found every one.</p>`}`;
+      return c.id === "other" && miss.length > 12 ? `<details class="card rr-sec"><summary class="rr-head">${head}</summary>${body}</details>` : `<div class="card rr-sec ${miss.length ? "" : "all"}"><div class="rr-head">${head}</div>${body}</div>`;
+    }).join("");
+    $("#view").innerHTML = `<div class="gm">${gmTop("Rack Rummage")}${pills()}
+      <div class="card gm-end">${gmTiles(G.rack, null, null, "rr-rack done")}<p class="gm-big">${G.found.length}<small> / ${G.words.length} words</small></p>
+        <p class="gm-msg">${RR_CATS.filter(c => c.id !== "other").map(c => { const all = G.words.filter(w => rrCat(w) === c.id); return all.length ? `${all.filter(w => found.has(w)).length} of ${all.length} ${all.length === 1 ? c.one : c.name.toLowerCase()}` : ""; }).filter(Boolean).join(" · ") || "No bingos or dumps in this rack"}</p>
+        ${G.phonies.length ? `<p class="small" style="margin:0">Not words: ${G.phonies.map(esc).join(", ")}</p>` : ""}</div>
+      ${study.length ? `<div class="card"><p class="lbl" style="margin:0 0 6px">Lists to study</p><div class="rr-study">${study.map(([g, n]) => `<a href="#lists/${g.id}"><b>${esc(g.name)}</b><span class="small">${n} missed</span></a>`).join("")}</div></div>` : ""}
+      ${sections}
+      ${rrTally()}
+      <div class="gm-acts"><button type="button" class="btn primary" id="rrNext">Next rack</button>${missed.length ? `<button type="button" class="btn" id="rrSave" ${G.saved ? "disabled" : ""}>${G.saved ? "Added to Missed words" : `Add the ${missed.length} missed to Missed words`}</button>` : ""}<a class="btn" href="#games">All games</a></div></div>`;
+    $("#rrNext").onclick = fresh;
+    if ($("#rrSave")) $("#rrSave").onclick = () => { recordMany(missed.map(w => [w, false])); G.saved = true; draw(); };
+    document.onkeydown = ev => { if (ev.key === "Enter" && !ev.target.closest?.("a, button, summary")) { ev.preventDefault(); fresh(); } };
     wirePills();
   };
   draw();
