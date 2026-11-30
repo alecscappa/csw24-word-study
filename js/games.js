@@ -722,11 +722,21 @@ function viewRack() {
         };
         t.onpointercancel = reset;
         t.onpointerup = () => {
-          reset();
-          if (!moving) { const inp = $("#rrIn"); inp.value += G.rack[i]; typed(); inp.focus(); return; }
+          if (!moving) { reset(); const inp = $("#rrIn"); inp.value += G.rack[i]; typed(); inp.focus(); return; }
+          // drop: move the tile itself into its slot (no redraw), and let it glide the last bit into place
+          t.onpointermove = t.onpointerup = t.onpointercancel = null;
+          const from = t.getBoundingClientRect(), row = t.parentNode;
+          row.classList.add("rr-still");
+          tiles.forEach(o => o.style.transform = "");
+          if (to !== i) row.insertBefore(t, to > i ? tiles[to].nextSibling : tiles[to]);
+          const at = t.getBoundingClientRect();
+          t.style.transform = `translate(${from.left - at.left}px, ${from.top - at.top}px)`;
+          void t.offsetWidth;
+          row.classList.remove("rr-still"); t.classList.remove("rr-drag"); t.style.transform = "";
           if (to === i) return;
           const r = [...G.rack], [c] = r.splice(i, 1); r.splice(to, 0, c); G.rack = r.join("");
-          $("#view .rr-rack").outerHTML = gmTiles(G.rack, null, null, "rr-rack"); gmPut("rack", G); wireRack();
+          [...row.children].forEach((o, j) => { o.dataset.t = j; o.setAttribute("aria-label", `Tile ${j + 1}, ${G.rack[j]}`); });
+          gmPut("rack", G); wireRack();
         };
       };
     });
