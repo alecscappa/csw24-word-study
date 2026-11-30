@@ -666,12 +666,11 @@ function viewRack() {
     });
   };
   const clean = raw => raw.toUpperCase().replace(/[^A-Z]/g, "");
-  let lastIn = null; // the word just taken, so typing on can build on it (CAT, then S for CATS)
   // Enter: say why a word wasn't taken (a phony is noted), then clear the box
   const add = raw => {
     const w = clean(raw), i = $("#rrIn");
-    i.value = ""; lastIn = null;
-    if (!w || w === G.found[G.found.length - 1]) { G.msg = ""; return refresh(); }
+    i.value = "";
+    if (!w) { G.msg = ""; return refresh(); }
     const rc = counts(G.rack);
     G.msg = w.length < 2 ? "2 letters or more" : !rrLens().includes(w.length) ? `${w.length}-letter words are switched off` : blanksNeeded(w, rc) ? `${w} needs tiles you don't have` : G.found.includes(w) ? `You have ${w} already` : "";
     if (!G.msg && !DICT.has(w)) { G.msg = `${w} isn't a word`; if (!G.phonies.includes(w)) G.phonies.push(w); }
@@ -679,16 +678,13 @@ function viewRack() {
     refresh(); i.focus();
     if (G.msg) gmShake($("#rrMsg"));
   };
-  // as you type: a real word from the rack is taken at once. After one is taken, a letter the rack has no more of
-  // starts a new word instead of running on
+  // as you type: a real word from the rack is taken at once and the box empties for the next one
   const typed = () => {
-    const i = $("#rrIn"), rc = counts(G.rack); let w = clean(i.value);
-    if (lastIn && w.length === lastIn.length + 1 && w.startsWith(lastIn) && blanksNeeded(w, rc)) w = w.slice(-1);
+    const i = $("#rrIn"), rc = counts(G.rack), w = clean(i.value);
     if (i.value !== w) i.value = w;
-    lastIn = null;
-    if (G.words.includes(w) && !G.found.includes(w)) { G.found.push(w); lastIn = w; G.msg = ""; G.ok = w; }
-    else G.ok = "";
-    G.msg = w && blanksNeeded(w, rc) ? `${w} needs tiles you don't have` : "";
+    G.ok = "";
+    if (G.words.includes(w) && !G.found.includes(w)) { G.found.push(w); G.ok = w; i.value = ""; }
+    G.msg = !G.ok && w && blanksNeeded(w, rc) ? `${w} needs tiles you don't have` : "";
     refresh();
   };
   // the found words, the count and the message, without redrawing the box you're typing in
@@ -756,7 +752,7 @@ function viewRack() {
     const left = G.words.length - G.found.length;
     $("#view").innerHTML = `<div class="gm">${gmTop("Rack Rummage", `<b>${G.found.length}</b> of ${G.words.length}`)}${pills()}
       <div class="gm-stage card">${gmTiles(G.rack, null, null, "rr-rack")}
-        <form id="rrForm" class="rr-form" autocomplete="off"><input id="rrIn" class="qinput" placeholder="type a word" spellcheck="false" autocorrect="off" autocapitalize="characters" aria-label="A word from these tiles"><button type="button" class="btn" id="rrClear">Clear</button></form>
+        <form id="rrForm" class="rr-form" autocomplete="off"><input id="rrIn" class="qinput" placeholder="type a word" spellcheck="false" autocorrect="off" autocapitalize="characters" aria-label="A word from these tiles"></form>
         <p class="gm-msg ${G.msg ? "no" : ""}" id="rrMsg">${esc(G.msg) || `${left} word${left === 1 ? "" : "s"} to find`}</p>
         <div class="words" id="rrFound" style="justify-content:center"></div>
         <p class="small" style="margin:8px 0 0">Real words go in as you type them. Drag the tiles to move them.</p>
@@ -765,7 +761,6 @@ function viewRack() {
     $("#rrForm").onsubmit = ev => { ev.preventDefault(); add($("#rrIn").value); };
     $("#rrIn").oninput = typed;
     $("#rrIn").onkeydown = ev => { if (ev.key === " ") { ev.preventDefault(); add($("#rrIn").value); } };
-    $("#rrClear").onclick = () => { const i = $("#rrIn"); i.value = ""; lastIn = null; G.msg = ""; refresh(); i.focus(); };
     $("#rrShuf").onclick = () => { G.rack = shuffle([...G.rack]).join(""); $("#view .rr-rack").outerHTML = gmTiles(G.rack, null, null, "rr-rack"); gmPut("rack", G); wireRack(); };
     $("#rrShow").onclick = finish;
     wireRack(); refresh();
