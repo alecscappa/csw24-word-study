@@ -146,3 +146,7 @@ details[open] > summary.rr-head { margin-bottom: 8px; }
 .rr-note b { font: 700 .95rem var(--display); }
 .rr-note p { margin: 4px 0 0; font-size: .9rem; color: var(--muted); line-height: 1.7; }
 .rr-note .w { font-size: .82rem; }
+.rr-rack:not(.done) .gm-t { touch-action: none; cursor: grab; }
+.rr-rack .gm-t.rr-drag { transition: none; z-index: 2; cursor: grabbing; box-shadow: 0 8px 14px -4px color-mix(in srgb, var(--ink) 45%, transparent); }
+.rr-new { border-color: var(--good); background: color-mix(in srgb, var(--good) 18%, var(--chip)); animation: gm-pop-in .3s; }
+@keyframes gm-pop-in { from { transform: scale(1.25); } }

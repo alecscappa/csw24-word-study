@@ -645,15 +645,71 @@ function viewRack() {
   const fresh = () => { G = dealRack(kind); if (!G) return viewRack(); draw(); window.scrollTo(0, 0); };
   const pills = () => `<div class="copts">${RR_KINDS.map(([k, n]) => `<button type="button" class="pill ${kind === k ? "on" : ""}" data-rrkind="${k}">${n}</button>`).join("")}</div>`;
   const wirePills = () => $("#view").querySelectorAll("[data-rrkind]").forEach(b => b.onclick = () => { kind = b.dataset.rrkind; store.set("rackKind", kind); fresh(); });
+  const clean = raw => raw.toUpperCase().replace(/[^A-Z]/g, "");
+  let lastIn = null; // the word just taken, so typing on can build on it (CAT, then S for CATS)
+  // Enter: say why a word wasn't taken (a phony is noted), then clear the box
   const add = raw => {
-    const w = raw.toUpperCase().replace(/[^A-Z]/g, "");
-    if (!w) return;
+    const w = clean(raw), i = $("#rrIn");
+    i.value = ""; lastIn = null;
+    if (!w || w === G.found[G.found.length - 1]) { G.msg = ""; return refresh(); }
     const rc = counts(G.rack);
     G.msg = w.length < 3 ? "3 letters or more" : blanksNeeded(w, rc) ? `${w} needs tiles you don't have` : G.found.includes(w) ? `You have ${w} already` : "";
     if (!G.msg && !DICT.has(w)) { G.msg = `${w} isn't a word`; if (!G.phonies.includes(w)) G.phonies.push(w); }
     else if (!G.msg) G.found.push(w);
-    draw(); $("#rrIn")?.focus();
+    refresh(); i.focus();
     if (G.msg) gmShake($("#rrMsg"));
+  };
+  // as you type: a real word from the rack is taken at once. After one is taken, a letter the rack has no more of
+  // starts a new word instead of running on
+  const typed = () => {
+    const i = $("#rrIn"), rc = counts(G.rack); let w = clean(i.value);
+    if (lastIn && w.length === lastIn.length + 1 && w.startsWith(lastIn) && blanksNeeded(w, rc)) w = w.slice(-1);
+    if (i.value !== w) i.value = w;
+    lastIn = null;
+    if (w.length >= 3 && !blanksNeeded(w, rc) && DICT.has(w) && !G.found.includes(w)) { G.found.push(w); lastIn = w; G.msg = ""; G.ok = w; }
+    else G.ok = "";
+    G.msg = w && blanksNeeded(w, rc) ? `${w} needs tiles you don't have` : "";
+    refresh();
+  };
+  // the found words, the count and the message, without redrawing the box you're typing in
+  const refresh = () => {
+    gmPut("rack", G);
+    const left = G.words.length - G.found.length, m = $("#rrMsg");
+    $("#view .gm-stat").innerHTML = `<b>${G.found.length}</b> of ${G.words.length}`;
+    m.className = `gm-msg ${G.msg ? "no" : G.ok ? "ok" : ""}`;
+    m.textContent = G.msg || (G.ok ? `✓ ${G.ok} · ${left} to go` : `${left} word${left === 1 ? "" : "s"} of 3 letters or more to find`);
+    $("#rrFound").innerHTML = [...G.found].sort((a, b) => a.length - b.length || (a < b ? -1 : 1)).map(w => `<span class="w ${w === G.ok ? "rr-new" : ""}">${w}</span>`).join("");
+    G.ok = "";
+  };
+  // the rack: drag a tile along to move it, or tap it to type its letter
+  const wireRack = () => {
+    const tiles = [...$("#view").querySelectorAll(".rr-rack [data-t]")], n = tiles.length;
+    tiles.forEach((t, i) => {
+      t.onmousedown = ev => ev.preventDefault(); // keep the typing box focused
+      t.onpointerdown = ev => {
+        if (ev.button > 0) return;
+        const x0 = ev.clientX, pitch = tiles[1].getBoundingClientRect().left - tiles[0].getBoundingClientRect().left;
+        let moving = false, to = i;
+        t.setPointerCapture(ev.pointerId);
+        const reset = () => { t.onpointermove = t.onpointerup = t.onpointercancel = null; t.classList.remove("rr-drag"); tiles.forEach(o => o.style.transform = ""); };
+        t.onpointermove = e => {
+          const dx = e.clientX - x0;
+          if (!moving && Math.abs(dx) < 6) return;
+          moving = true; t.classList.add("rr-drag");
+          to = Math.max(0, Math.min(n - 1, Math.round(i + dx / pitch)));
+          t.style.transform = `translate(${dx}px, -6px)`;
+          tiles.forEach((o, j) => { if (o !== t) o.style.transform = j > i && j <= to ? `translateX(${-pitch}px)` : j < i && j >= to ? `translateX(${pitch}px)` : ""; });
+        };
+        t.onpointercancel = reset;
+        t.onpointerup = () => {
+          reset();
+          if (!moving) { const inp = $("#rrIn"); inp.value += G.rack[i]; typed(); inp.focus(); return; }
+          if (to === i) return;
+          const r = [...G.rack], [c] = r.splice(i, 1); r.splice(to, 0, c); G.rack = r.join("");
+          $("#view .rr-rack").outerHTML = gmTiles(G.rack, null, null, "rr-rack"); gmPut("rack", G); wireRack();
+        };
+      };
+    });
   };
   const finish = () => {
     G.done = true;
@@ -670,15 +726,19 @@ function viewRack() {
     const left = G.words.length - G.found.length;
     $("#view").innerHTML = `<div class="gm">${gmTop("Rack Rummage", `<b>${G.found.length}</b> of ${G.words.length}`)}${pills()}
       <div class="gm-stage card">${gmTiles(G.rack, null, null, "rr-rack")}
-        <form id="rrForm" class="rr-form" autocomplete="off"><input id="rrIn" class="qinput" placeholder="type a word, then Enter" spellcheck="false" autocorrect="off" autocapitalize="characters" aria-label="A word from these tiles"><button type="submit" class="btn primary">Add</button></form>
+        <form id="rrForm" class="rr-form" autocomplete="off"><input id="rrIn" class="qinput" placeholder="type a word" spellcheck="false" autocorrect="off" autocapitalize="characters" aria-label="A word from these tiles"><button type="button" class="btn" id="rrClear">Clear</button></form>
         <p class="gm-msg ${G.msg ? "no" : ""}" id="rrMsg">${esc(G.msg) || `${left} word${left === 1 ? "" : "s"} of 3 letters or more to find`}</p>
-        ${G.found.length ? `<div class="words" style="justify-content:center">${[...G.found].sort((a, b) => a.length - b.length || (a < b ? -1 : 1)).map(w => `<span class="w">${w}</span>`).join("")}</div>` : ""}
+        <div class="words" id="rrFound" style="justify-content:center"></div>
+        <p class="small" style="margin:8px 0 0">Real words go in as you type them. Drag the tiles to move them.</p>
       </div>
       <div class="gm-acts"><button type="button" class="btn" id="rrShuf">Shuffle tiles</button><button type="button" class="btn primary" id="rrShow">Show answers</button></div></div>`;
     $("#rrForm").onsubmit = ev => { ev.preventDefault(); add($("#rrIn").value); };
-    $("#rrShuf").onclick = () => { G.rack = shuffle([...G.rack]).join(""); draw(); };
+    $("#rrIn").oninput = typed;
+    $("#rrIn").onkeydown = ev => { if (ev.key === " ") { ev.preventDefault(); add($("#rrIn").value); } };
+    $("#rrClear").onclick = () => { const i = $("#rrIn"); i.value = ""; lastIn = null; G.msg = ""; refresh(); i.focus(); };
+    $("#rrShuf").onclick = () => { G.rack = shuffle([...G.rack]).join(""); $("#view .rr-rack").outerHTML = gmTiles(G.rack, null, null, "rr-rack"); gmPut("rack", G); wireRack(); };
     $("#rrShow").onclick = finish;
-    $("#view").querySelectorAll(".rr-rack [data-t]").forEach(t => t.onclick = () => { const i = $("#rrIn"); i.value += G.rack[+t.dataset.t]; i.focus(); });
+    wireRack(); refresh();
     wirePills();
     if (matchMedia("(pointer: fine)").matches) $("#rrIn").focus();
   };
