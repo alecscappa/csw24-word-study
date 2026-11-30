@@ -150,3 +150,16 @@ details[open] > summary.rr-head { margin-bottom: 8px; }
 .rr-rack .gm-t.rr-drag { transition: none; z-index: 2; cursor: grabbing; box-shadow: 0 8px 14px -4px color-mix(in srgb, var(--ink) 45%, transparent); }
 .rr-new { border-color: var(--good); background: color-mix(in srgb, var(--good) 18%, var(--chip)); animation: gm-pop-in .3s; }
 @keyframes gm-pop-in { from { transform: scale(1.25); } }
+/* Rack Rummage answers: tabs, missed words you tap for their lists */
+.rr-lens { align-items: center; margin-top: -4px; }
+.rr-lens .small { margin-right: 2px; }
+.rr-tabs { display: flex; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+.rr-tabs button { flex: 1 0 auto; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); font: 600 .9rem var(--display); padding: 10px 10px 8px; cursor: pointer; white-space: nowrap; }
+.rr-tabs button.on { color: var(--ink); border-bottom-color: var(--accent); }
+.rr-tabs em { font: 600 .74rem var(--mono); font-style: normal; color: var(--muted); }
+.rr-grp + .rr-grp { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.rr-m { border-color: var(--warn); font-family: var(--mono); }
+.rr-m.on { background: var(--warn); border-color: var(--warn); color: var(--panel); }
+.rr-pick { margin-top: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
+.rr-pick .rr-head { margin-bottom: 4px; }
+.rr-pick p { margin: 0 0 8px; font-size: .9rem; color: var(--muted); }
