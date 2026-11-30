@@ -164,3 +164,7 @@ details[open] > summary.rr-head { margin-bottom: 8px; }
 .rr-pick .rr-head { margin-bottom: 4px; }
 .rr-pick p { margin: 0 0 8px; font-size: .9rem; color: var(--muted); }
 .rr-rack.rr-still .gm-t { transition: none; }
+/* the tiles stand on a wooden rack */
+.gm-row.rr-rack { --wood: color-mix(in srgb, var(--accent) 55%, #4a2e18); width: fit-content; max-width: 100%; margin-inline: auto; padding: 6px 10px 13px; border-radius: 6px 6px 10px 10px;
+  background: linear-gradient(180deg, transparent 0 52%, var(--wood) 52%); box-shadow: inset 0 -5px 0 color-mix(in srgb, #000 22%, transparent), 0 3px 6px -3px color-mix(in srgb, #000 45%, transparent); box-sizing: border-box; }
+.rr-rack .gm-t { width: min(46px, calc((100vw - 104px) / var(--n))); height: min(46px, calc((100vw - 104px) / var(--n))); }
