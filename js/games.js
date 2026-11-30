@@ -665,6 +665,7 @@ function viewRack() {
       draw();
     });
   };
+  const rrRack = (live = true) => rackHTML(live ? "rrRack" : "", [...G.rack].map((c, i) => `<div class="tile" ${live ? `data-t="${i}" role="button" tabindex="0" aria-label="Tile ${i + 1}, ${c}"` : ""}>${c}<sub>${VALUES[c]}</sub></div>`).join(""));
   const clean = raw => raw.toUpperCase().replace(/[^A-Z]/g, "");
   // Enter: say why a word wasn't taken (a phony is noted), then clear the box
   const add = raw => {
@@ -692,14 +693,14 @@ function viewRack() {
     gmPut("rack", G);
     const left = G.words.length - G.found.length, m = $("#rrMsg");
     $("#view .gm-stat").innerHTML = `<b>${G.found.length}</b> of ${G.words.length}`;
-    m.className = `gm-msg ${G.msg ? "no" : G.ok ? "ok" : ""}`;
+    m.className = `q rr-msg ${G.msg ? "no" : G.ok ? "ok" : ""}`;
     m.textContent = G.msg || (G.ok ? `✓ ${G.ok} · ${left} to go` : `${left} word${left === 1 ? "" : "s"} to find`);
     $("#rrFound").innerHTML = [...G.found].sort((a, b) => a.length - b.length || (a < b ? -1 : 1)).map(w => `<span class="w ${w === G.ok ? "rr-new" : ""}">${w}</span>`).join("");
     G.ok = "";
   };
   // the rack: drag a tile along to move it, or tap it to type its letter
   const wireRack = () => {
-    const tiles = [...$("#view").querySelectorAll(".rr-rack [data-t]")], n = tiles.length;
+    const tiles = [...$("#view").querySelectorAll("#rrRack [data-t]")], n = tiles.length;
     tiles.forEach((t, i) => {
       t.onmousedown = ev => ev.preventDefault(); // keep the typing box focused
       t.onpointerdown = ev => {
@@ -750,21 +751,21 @@ function viewRack() {
     gmPut("rack", G); document.onkeydown = null;
     if (G.done) return drawEnd();
     const left = G.words.length - G.found.length;
-    // on a computer: the rack in the middle and the words found in a panel on the right, like Practice
-    $("#view").innerHTML = `<div class="gm rr-play">${gmTop("Rack Rummage", `<b>${G.found.length}</b> of ${G.words.length}`)}${pills()}
-      <div class="rr-grid"><div class="rr-main">
-        <div class="gm-stage card">${gmTiles(G.rack, null, null, "rr-rack")}
-          <form id="rrForm" class="rr-form" autocomplete="off"><input id="rrIn" class="qinput" placeholder="type a word" spellcheck="false" autocorrect="off" autocapitalize="characters" aria-label="A word from these tiles"></form>
-          <p class="gm-msg ${G.msg ? "no" : ""}" id="rrMsg">${esc(G.msg) || `${left} word${left === 1 ? "" : "s"} to find`}</p>
-          <p class="small" style="margin:0">Real words go in as you type them. Drag the tiles to move them.</p>
-        </div>
-        <div class="gm-acts"><button type="button" class="btn" id="rrShuf">Shuffle tiles</button><button type="button" class="btn primary" id="rrShow">Show answers</button></div>
+    // laid out like Practice: a centred card with the box and the words found, the app's rack under it, then buttons
+    $("#view").innerHTML = `<div class="gm rr-play"><div class="stage">${gmTop("Rack Rummage", `<b>${G.found.length}</b> of ${G.words.length}`)}${pills()}
+      <div class="fc-card">
+        <form id="rrForm" class="rr-form" autocomplete="off"><input id="rrIn" class="qinput" placeholder="type a word" spellcheck="false" autocorrect="off" autocapitalize="characters" aria-label="A word from these tiles"></form>
+        <p class="q" id="rrMsg">${esc(G.msg) || `${left} word${left === 1 ? "" : "s"} to find`}</p>
+        <div class="found" id="rrFound"></div>
       </div>
-      <aside class="card rr-rail"><p class="lbl" style="margin:0 0 8px">Found</p><div class="words" id="rrFound"></div></aside></div></div>`;
+      ${rrRack()}
+      <div class="rackbtns"><button type="button" class="btn" id="rrShuf" aria-label="Shuffle" title="Shuffle">${icon(ICON_SHUF)}</button></div>
+      <p class="small" style="margin:0;text-align:center">Real words go in as you type them. Drag the tiles to move them, or tap one to type it.</p>
+      <div class="gm-acts"><button type="button" class="btn primary" id="rrShow">Show answers</button></div></div></div>`;
     $("#rrForm").onsubmit = ev => { ev.preventDefault(); add($("#rrIn").value); };
     $("#rrIn").oninput = typed;
     $("#rrIn").onkeydown = ev => { if (ev.key === " ") { ev.preventDefault(); add($("#rrIn").value); } };
-    $("#rrShuf").onclick = () => { G.rack = shuffle([...G.rack]).join(""); $("#view .rr-rack").outerHTML = gmTiles(G.rack, null, null, "rr-rack"); gmPut("rack", G); wireRack(); };
+    $("#rrShuf").onclick = () => { G.rack = shuffle([...G.rack]).join(""); $("#rrRack").outerHTML = rrRack(); gmPut("rack", G); wireRack(); };
     $("#rrShow").onclick = finish;
     wireRack(); refresh();
     wirePills();
@@ -791,7 +792,7 @@ function viewRack() {
     };
     const TABS = [["missed", `Missed <em>${missed.length}</em>`], ["found", `Found <em>${G.found.length}</em>`], ["coach", "Coach"], ["lists", "Lists"], ["time", "Over time"]];
     $("#view").innerHTML = `<div class="gm">${gmTop("Rack Rummage")}${pills()}
-      <div class="card gm-end rr-score">${gmTiles(G.rack, null, null, "rr-rack done")}<p class="gm-big">${G.found.length}<small> / ${G.words.length} words</small></p>
+      <div class="card gm-end rr-score"><div class="rr-done">${rrRack(false)}</div><p class="gm-big">${G.found.length}<small> / ${G.words.length} words</small></p>
         <p class="gm-msg">${kinds.filter(k => k.c.id !== "other").map(k => `${k.got.length} of ${k.all.length} ${k.all.length === 1 ? k.c.one : k.c.name.toLowerCase()}`).join(" · ") || "No bingos or dumps in this rack"}</p>
         ${G.phonies.length ? `<p class="small" style="margin:0">Not words: ${G.phonies.map(esc).join(", ")}</p>` : ""}</div>
       <div class="rr-tabs" role="tablist">${TABS.map(([k, n]) => `<button type="button" role="tab" aria-selected="${tab === k}" class="${tab === k ? "on" : ""}" data-rrtab="${k}">${n}</button>`).join("")}</div>
