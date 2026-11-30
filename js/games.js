@@ -605,8 +605,41 @@ function rrTally() {
     <div class="rr-bars">${parts.map(p => `<div class="rr-bar"><span>${p.c.name}</span><div class="gm-hp"><div style="width:${p.pct}%"></div></div><b>${p.pct}%</b></div>`).join("")}</div>
     ${worst ? `<p class="small" style="margin:8px 0 0">You miss <b>${worst.c.name.toLowerCase()}</b> most: ${worst.f.toLocaleString()} found of ${worst.t.toLocaleString()}.</p>` : ""}</div>`;
 }
+// Coach (a preview): notes on the balance of what you listed, against what the rack offered
+function rrCoach(G) {
+  const found = new Set(G.found), missed = G.words.filter(w => !found.has(w)), notes = [];
+  const used = new Set(G.found.join("")), unused = [...new Set(G.rack)].filter(c => !used.has(c));
+  const leaveOf = w => { const left = [...G.rack]; for (const c of w) left.splice(left.indexOf(c), 1); return left.join(""); };
+  const best = (ws, by) => [...ws].sort(by)[0];
+  const list = ws => ws.slice(0, 4).map(chip).join(" ");
+  if (!G.found.length) notes.push(["No words yet", `Even one 3 helps: start with the easy ones, then look for what dumps the awkward tiles.`]);
+  if (unused.length && G.found.length) {
+    const fix = missed.filter(w => unused.some(c => w.includes(c))).sort((a, b) => DICT.get(a).p - DICT.get(b).p);
+    notes.push([`You never used the ${unused.join(", ")}`, fix.length ? `Words that use ${unused.length === 1 ? "it" : "them"}: ${list(fix)}` : `Nothing on this rack uses ${unused.length === 1 ? "it" : "them"}, so it's one to swap or keep.`]);
+  }
+  const v = vowels(G.rack), c = 7 - v;
+  if (v >= 4) {
+    const dumps = missed.filter(w => vowels(w) >= 2 && vowels(w) / w.length >= 0.5).sort((a, b) => vowels(b) - vowels(a) || DICT.get(a).p - DICT.get(b).p);
+    const most = Math.max(0, ...G.found.map(vowels));
+    notes.push([`${v} vowels: dump some`, `Your words used ${most} vowel${most === 1 ? "" : "s"} at most.${dumps.length ? ` These play off more: ${list(dumps)}. ${dumps[0]} leaves ${leaveOf(dumps[0])}.` : ""}`]);
+  } else if (c >= 6) {
+    const dumps = missed.filter(w => vowels(w) <= 1 && w.length >= 4).sort((a, b) => b.length - a.length || DICT.get(a).p - DICT.get(b).p);
+    const most = Math.max(0, ...G.found.map(w => w.length - vowels(w)));
+    notes.push([`${c} consonants: dump some`, `Your words used ${most} consonant${most === 1 ? "" : "s"} at most.${dumps.length ? ` These play off more: ${list(dumps)}. ${dumps[0]} leaves ${leaveOf(dumps[0])}.` : ""}`]);
+  }
+  const bingos = G.words.filter(w => w.length === 7);
+  if (bingos.length && !bingos.some(w => found.has(w))) notes.push(["There was a bingo", `${list(bingos)}${G.found.some(w => w.length >= 5) ? "" : " · you stopped at short words, so try looking for a 7 first next time."}`]);
+  const lens = [3, 4, 5, 6].map(n => [n, G.words.filter(w => w.length === n), G.found.filter(w => w.length === n).length]).filter(([, ws, f]) => ws.length >= 3 && !f);
+  if (lens.length && G.found.length) notes.push([`No ${lens.map(([n]) => n + "s").join(" or ")}`, lens.map(([n, ws]) => `${ws.length} ${n}s, like ${list(ws.sort((a, b) => DICT.get(a).p - DICT.get(b).p))}`).join("<br>")]);
+  const top = best(missed, (a, b) => score(b) - score(a));
+  if (top && score(top) >= 10) notes.push([`Highest score you missed: ${score(top)}`, `${chip(top)} on face value, leaving ${leaveOf(top) || "nothing"}.`]);
+  const rich = missed.filter(w => w.length >= 4 && G.found.some(f => f.length < w.length && [...f].every(ch => w.includes(ch)) && !blanksNeeded(f, counts(w))));
+  if (rich.length) notes.push(["Build on what you found", `Longer words around yours: ${list(rich.sort((a, b) => b.length - a.length))}`]);
+  if (!notes.length) notes.push(["Nicely balanced", "You covered the dumps, the long words and the big scores."]);
+  return `<div class="card rr-coach"><p class="lbl" style="margin:0 0 8px">Coach</p>${notes.map(([h, t]) => `<div class="rr-note"><b>${h}</b><p>${t}</p></div>`).join("")}</div>`;
+}
 function viewRack() {
-  let kind = store.get("rackKind", "rand"), G = gmGet("rack");
+  let kind = store.get("rackKind", "rand"), coach = store.get("rackCoach", true), G = gmGet("rack");
   if (!G) G = dealRack(kind);
   if (!G) return gmEmpty("Rack Rummage", "Couldn't deal a rack. Try another kind.");
   const fresh = () => { G = dealRack(kind); if (!G) return viewRack(); draw(); window.scrollTo(0, 0); };
@@ -665,14 +698,17 @@ function viewRack() {
       return c.id === "other" && miss.length > 12 ? `<details class="card rr-sec"><summary class="rr-head">${head}</summary>${body}</details>` : `<div class="card rr-sec ${miss.length ? "" : "all"}"><div class="rr-head">${head}</div>${body}</div>`;
     }).join("");
     $("#view").innerHTML = `<div class="gm">${gmTop("Rack Rummage")}${pills()}
+      <div class="gm-toggle"><div class="seg"><button type="button" class="btn sm ${coach ? "" : "on"}" data-rrcoach="0">Plain</button><button type="button" class="btn sm ${coach ? "on" : ""}" data-rrcoach="1">Coach</button></div></div>
       <div class="card gm-end">${gmTiles(G.rack, null, null, "rr-rack done")}<p class="gm-big">${G.found.length}<small> / ${G.words.length} words</small></p>
         <p class="gm-msg">${RR_CATS.filter(c => c.id !== "other").map(c => { const all = G.words.filter(w => rrCat(w) === c.id); return all.length ? `${all.filter(w => found.has(w)).length} of ${all.length} ${all.length === 1 ? c.one : c.name.toLowerCase()}` : ""; }).filter(Boolean).join(" · ") || "No bingos or dumps in this rack"}</p>
         ${G.phonies.length ? `<p class="small" style="margin:0">Not words: ${G.phonies.map(esc).join(", ")}</p>` : ""}</div>
+      ${coach ? rrCoach(G) : ""}
       ${study.length ? `<div class="card"><p class="lbl" style="margin:0 0 6px">Lists to study</p><div class="rr-study">${study.map(([g, n]) => `<a href="#lists/${g.id}"><b>${esc(g.name)}</b><span class="small">${n} missed</span></a>`).join("")}</div></div>` : ""}
       ${sections}
       ${rrTally()}
       <div class="gm-acts"><button type="button" class="btn primary" id="rrNext">Next rack</button>${missed.length ? `<button type="button" class="btn" id="rrSave" ${G.saved ? "disabled" : ""}>${G.saved ? "Added to Missed words" : `Add the ${missed.length} missed to Missed words`}</button>` : ""}<a class="btn" href="#games">All games</a></div></div>`;
     $("#rrNext").onclick = fresh;
+    $("#view").querySelectorAll("[data-rrcoach]").forEach(b => b.onclick = () => { coach = b.dataset.rrcoach === "1"; store.set("rackCoach", coach); draw(); });
     if ($("#rrSave")) $("#rrSave").onclick = () => { recordMany(missed.map(w => [w, false])); G.saved = true; draw(); };
     document.onkeydown = ev => { if (ev.key === "Enter" && !ev.target.closest?.("a, button, summary")) { ev.preventDefault(); fresh(); } };
     wirePills();

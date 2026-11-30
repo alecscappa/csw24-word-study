@@ -141,3 +141,8 @@ details[open] > summary.rr-head { margin-bottom: 8px; }
 .rr-bars { display: grid; gap: 6px; }
 .rr-bar { display: grid; grid-template-columns: 9.5em 1fr 3em; align-items: center; gap: 8px; font-size: .85rem; }
 .rr-bar b { font: 600 .8rem var(--mono); text-align: right; }
+.rr-coach { border-left: 4px solid var(--accent); }
+.rr-note + .rr-note { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.rr-note b { font: 700 .95rem var(--display); }
+.rr-note p { margin: 4px 0 0; font-size: .9rem; color: var(--muted); line-height: 1.7; }
+.rr-note .w { font-size: .82rem; }
