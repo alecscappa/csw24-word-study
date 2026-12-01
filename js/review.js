@@ -54,13 +54,16 @@ function gcgParse(text) {
   g.moves = g.ev.filter(e => ["play", "swap", "pass"].includes(e.k));
   return g;
 }
+// a rack for a line whose rack isn't known (a pass, a swap of unseen tiles, a time penalty): Macondo needs one it can
+// take from the bag, so the letter with the most copies not yet on the board (never ?, as both blanks may be down)
+const gcgStandIn = board => { const n = { ...BAG }; for (const c of board || "") if (n[c]) n[c]--; return Object.keys(n).reduce((a, c) => n[c] > n[a] ? c : a); };
 // a game from the app's log (Play, or typed in), written as a .gcg file
 function gcgFromLog(names, log) {
   const nick = [0, 1].map(p => (names[p] || "Player " + (p + 1)).replace(/[^\w-]+/g, "_").slice(0, 20) || "p" + (p + 1));
   if (nick[0] === nick[1]) nick[1] += "2";
   const out = ["#character-encoding UTF-8", "#lexicon CSW24", `#player1 ${nick[0]} ${names[0]}`, `#player2 ${nick[1]} ${names[1]}`];
   for (const e of log) {
-    const who = `>${nick[e.p]}:`, rack = sortRack(e.before?.rack || (e.t || []).map(t => t[2] ? "?" : AZ[t[1]]).join("") || e.x || "?");
+    const who = `>${nick[e.p]}:`, rack = sortRack(e.before?.rack || (e.t || []).map(t => t[2] ? "?" : AZ[t[1]]).join("") || e.x || gcgStandIn(e.before?.board));
     if (e.k === "play" || e.k === "off") {
       const q = gcgSquares(e.at, e.w); if (!q) continue;
       const placed = new Set(e.t.map(t => t[0]));
