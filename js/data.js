@@ -188,6 +188,7 @@ const GROUPS = [
   { id: "f4f", name: "4s with an F", len: 4, blurb: "Like FOEN, FONE and TIFO.", test: w => w.length === 4 && w.includes("F") },
   { id: "f4h", name: "4s with an H", len: 4, blurb: "Like OHIA, HUIA and HIDE.", test: w => w.length === 4 && w.includes("H") },
   { id: "f4v", name: "4s with a V", len: 4, blurb: "Like EVOE, VIAE and EAVE.", test: w => w.length === 4 && w.includes("V") },
+  { id: "f4yany", name: "4s with a Y", len: 4, blurb: "Like YATE, EYOT and TYNE.", test: w => w.length === 4 && w.includes("Y") },
   { id: "f4big", name: "4s worth 12 or more", len: 4, blurb: "Face value 12 points or more, like QADI, QAID and QATS.", test: w => w.length === 4 && score(w) >= 12 },
   { id: "f4ana", name: "4s with three or more anagrams", len: 4, blurb: "Racks of four that make three words or more, like GITE, ONER and TIDE.", test: w => w.length === 4 && anagrams(w).length >= 3 },
   { id: "f4lone", name: "4s with no anagram", len: 4, blurb: "The only word from their letters, like EUOI, OWIE and JIAO.", test: w => w.length === 4 && anagrams(w).length === 1 },
@@ -290,7 +291,7 @@ const GROUPS = [
 const FAMILIES = [
   { id: "fam4", sect: "Short words and hooks", name: "Four-letter words", blurb: "Every 4: pick a shape, a letter or more to study a few at a time.", base: "fours", rows: [
     ["Shape", ["cvcv", "cvvc", "cvcc", "ccvc", "vcvc", "vccv", "vccc", "cccv", "ccvv", "vvcv", "cvvv"].map(s => [s.toUpperCase(), "s4" + s])],
-    ["Letter", [["K", "f4k"], ["W", "f4w"], ["F", "f4f"], ["H", "f4h"], ["V", "f4v"], ["Y the only vowel", "f4y"], ["Ending in Y", "f4endy"]]],
+    ["Letter", [["K", "f4k"], ["W", "f4w"], ["F", "f4f"], ["H", "f4h"], ["V", "f4v"], ["Y", "f4yany"], ["Y the only vowel", "f4y"], ["Ending in Y", "f4endy"]]],
     ["Letters", [["A double letter", "f4dbl"], ["A split pair", "f4pair"], ["Starts and ends alike", "f4ends"], ["One-point tiles", "f4onept"]]],
     ["More", [["Worth 12 or more", "f4big"], ["3 or more anagrams", "f4ana"], ["No anagram", "f4lone"], ["No hooks", "nohook4"]]]] },
   { id: "famhook", sect: "Short words and hooks", name: "Hook builder", blurb: "Words made by hooking a letter onto a shorter word, step by step up from the 2s.", one: true, rows: [
