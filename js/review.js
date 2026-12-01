@@ -24,6 +24,8 @@ function gcgParse(text) {
     const l = raw.trim(); let m;
     if (m = l.match(/^#player([12])\s+(\S+)\s*(.*)$/)) { g.nicks[m[1] - 1] = m[2]; g.names[m[1] - 1] = m[3].trim() || m[2]; continue; }
     if (m = l.match(/^#lexicon\s+(\S+)/)) { g.lexicon = m[1]; continue; }
+    // a swap of tiles nobody saw goes to Macondo as a pass, with a note saying how many
+    if (m = l.match(/^#note\s+Swapped (\d) unknown tiles?/i)) { const e = g.ev[g.ev.length - 1]; if (e?.k === "pass") e.n = +m[1]; continue; }
     if (!(m = l.match(/^>([^:]+):\s*(.*)$/))) continue;
     const nick = m[1].trim(), f = m[2].trim().split(/\s+/);
     let p = g.nicks.indexOf(nick);
@@ -65,7 +67,10 @@ function gcgFromLog(names, log) {
       const w = q.sq.map(([i], k) => placed.has(i) ? (e.t.find(t => t[0] === i)[2] ? e.w[k].toLowerCase() : e.w[k].toUpperCase()) : ".").join("");
       out.push(`${who} ${rack} ${e.at} ${w} +${e.s} ${e.k === "off" ? e.tot + e.s : e.tot}`);
       if (e.k === "off") out.push(`${who} ${rack} -- -${e.s} ${e.tot}`);
-    } else if (e.k === "swap") out.push(`${who} ${rack} -${sortRack(e.x)} +0 ${e.tot}`);
+    } else if (e.k === "swap" && e.n) out.push(`${who} ${rack} - +0 ${e.tot}`, `#note Swapped ${e.n} unknown tile${e.n === 1 ? "" : "s"}`);
+    else if (e.k === "swap") out.push(`${who} ${rack} -${sortRack(e.x)} +0 ${e.tot}`);
+    else if (e.k === "time") out.push(`${who} ${rack} (time) ${e.s} ${e.tot}`);
+    else if (e.k === "bonus") out.push(`${who} ${rack} (challenge) +${e.s} ${e.tot}`);
     else if (e.k === "pass") out.push(`${who} ${rack} - +0 ${e.tot}`);
     else if (e.k === "out") out.push(`${who} (${sortRack(e.x)}) +${e.s} ${e.tot}`);
     else if (e.k === "left") out.push(`${who} (${sortRack(e.x) || ""}) ${e.s} ${e.tot}`);
@@ -282,7 +287,7 @@ const RV_PAGE = 5;
 // the turn in a sentence: what was played and kept, what was better and kept, and what it cost
 function rvSay(P, e, t, quick) {
   const who = /^you$/i.test(P.names[e.p]) ? "You" : esc(P.names[e.p]), n = v => `<b class="rvn">${v}</b>`;
-  const played = e.k === "play" ? `${rvWord(e.at + " " + e.raw, e.before)} for ${n(e.s)}` : e.k === "swap" ? `a swap of <b class="rvw">${esc(sortRack(e.x))}</b>` : "a pass";
+  const played = e.k === "play" ? `${rvWord(e.at + " " + e.raw, e.before)} for ${n(e.s)}` : e.k === "swap" ? `a swap of <b class="rvw">${esc(sortRack(e.x))}</b>` : e.n ? `a swap of ${e.n} tiles (which ones isn't known, so it's checked as a pass)` : "a pass";
   const verb = e.k === "play" ? "played" : "made";
   if (t) {
     const leaveOf = mv => t.tops.find(p => rvKey(p[0], e.before) === rvKey(mv, e.before))?.[2];
@@ -351,7 +356,7 @@ function viewReview(id) {
         <p class="lbl rvsub2">${whose(P.names[0])} chance of winning<span class="small">tap a dot</span></p>${rvGraph(P, R, k)}
         ${mistakes.length ? `<details class="rvmis" ${RVS.misOpen ? "open" : ""}><summary class="lbl">Mistakes <span class="small">${mistakes.length} · tap one to go to it</span></summary>
           ${mistakes.map(({ m, j, t }) => `<button type="button" data-rt="${j}" class="g-${rvGrade(t)[1]}${j === k ? " on" : ""}"><span class="rvav">${esc(P.names[m.p][0] || "?")}</span><span class="rvmt">${j + 1}</span>
-            <span class="rvmw">${m.k === "play" ? `<b class="rvw">${esc(m.w.toUpperCase())}</b>` : m.k === "swap" ? "swap" : "pass"} → ${rvWord(t.best, m.before)}</span><span class="rvml">−${pct(t.loss)}</span></button>`).join("")}</details>` : ""}`
+            <span class="rvmw">${m.k === "play" ? `<b class="rvw">${esc(m.w.toUpperCase())}</b>` : m.k === "swap" || m.n ? "swap" : "pass"} → ${rvWord(t.best, m.before)}</span><span class="rvml">−${pct(t.loss)}</span></button>`).join("")}</details>` : ""}`
       : `<p class="small" style="margin:0 0 10px">Our engine's top plays for each turn, by points and the tiles kept. A full review from Macondo adds win chances, a look ahead and the endgame solved exactly.</p>
         ${g.job ? `<div class="rvprog"><span class="simbar"><i style="width:${g.job.total ? (g.job.done / g.job.total * 100).toFixed(0) : 2}%"></i></span><span class="small">${g.job.total ? `Reviewing · turn ${g.job.done} of ${g.job.total}` : "Starting the review"}</span></div>`
         : rvHelper ? `<button class="btn primary" data-greview="${g.id}">Full review on the Mac</button>` : `<p class="small">${rvHelper === false ? "The reviewer isn't running on this device. On the Mac, run <code>reviewer/install.sh</code> once." : "Looking for the Mac…"}</p>`}
@@ -371,7 +376,7 @@ function viewReview(id) {
       <div class="row" style="margin-top:10px"><button class="btn sm" id="rvAna">Open in Analyse</button></div>
     </div>
     <div class="card"><div class="row"><span class="small" style="margin-right:auto">${srcName[g.src] || ""} · ${new Date(g.at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</span>
-      ${R && rvHelper ? `<button class="btn sm" data-greview="${g.id}">Review again</button>` : ""}<button class="btn sm" id="rvGcg">Save .gcg</button><button class="btn sm" id="rvDel">Remove game</button></div></div>
+      ${R && rvHelper ? `<button class="btn sm" data-greview="${g.id}">Review again</button>` : ""}<button class="btn sm" id="rvEdit">Change game</button><button class="btn sm" id="rvGcg">Save .gcg</button><button class="btn sm" id="rvDel">Remove game</button></div></div>
   </div></div>`;
   const go = j => { RVS.turn = Math.min(n - 1, Math.max(0, j)); const y = scrollY; viewReview(id); scrollTo(0, y); };
   $("#view").querySelectorAll("[data-rn]").forEach(b => b.onclick = () => go(+b.dataset.rn));
@@ -381,6 +386,8 @@ function viewReview(id) {
   $("#view").querySelector(".rvmis")?.addEventListener("toggle", ev => RVS.misOpen = ev.target.open);
   $("#rvAna").onclick = () => anaOpen(e.before, e.rack);
   $("#view").querySelectorAll("[data-greview]").forEach(b => b.onclick = async () => { await rvStart(g); rvRedraw(); });
+  // changing a game that's halfway through being changed drops those changes, so that asks twice
+  if (TY?.edit && TY.edit !== g.id) confirmBtn($("#rvEdit"), () => tyEditGame(g)); else $("#rvEdit").onclick = () => tyEditGame(g);
   $("#rvGcg").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([g.gcg], { type: "text/plain" })); a.download = `${g.names.join("-v-").replace(/[^\w-]+/g, "_")}.gcg`; a.click(); };
   confirmBtn($("#rvDel"), () => { GAMES = GAMES.filter(x => x !== g); gamesSave(); location.hash = "board"; });
   document.onkeydown = ev => { if (ev.target.matches?.("input, textarea")) return; if (ev.key === "ArrowLeft") go(k - 1); else if (ev.key === "ArrowRight") go(k + 1); else return; ev.preventDefault(); };
@@ -388,72 +395,210 @@ function viewReview(id) {
   rvWatch();
 }
 
-// ---- typing in a real game: put each play on the board (tap a square, type the letters), the score is worked out
+// ---- typing in a real game: put each play on the board (tap a square, type the letters), the score is worked out.
+// The same screen edits a saved game: tap a turn to change it; the turns after it are set aside and go back on after.
 let TY = null;
-const tyGet = () => TY ||= { names: ["You", "Opponent"], log: [], board: ".".repeat(225), scores: [0, 0], turn: 0, rack: "", pend: new Map(), cur: -1, dir: 0, swap: "", ...(s => s ? { ...s, pend: new Map() } : {})(store.get("typed", null)) };
-const tySave = () => store.set("typed", { names: TY.names, log: TY.log, board: TY.board, scores: TY.scores, turn: TY.turn });
+const tyFresh = () => ({ names: ["You", "Opponent"], log: [], board: ".".repeat(225), scores: [0, 0], turn: 0, rack: "", pend: new Map(), cur: -1, dir: 0, swap: "", time: "", blank: false, later: [], fixing: false, edit: null, msg: "" });
+const tyGet = () => {
+  if (TY) return TY;
+  const s = store.get("typed", null);
+  TY = { ...tyFresh(), ...(s || {}), pend: new Map() };
+  if (TY.fixing && TY.later.length) tyLoad(TY, TY.later[0]); else TY.fixing = false;
+  return TY;
+};
+const tySave = () => store.set("typed", { names: TY.names, log: TY.log, board: TY.board, scores: TY.scores, turn: TY.turn, later: TY.later, fixing: TY.fixing, edit: TY.edit });
+// turns that pass the move to the other player (a time penalty or the end-of-game sums don't)
+const tyTurnKinds = ["play", "off", "swap", "pass"];
+// tiles the rack is missing for a play or a swap ("" when it has them all, or no rack was typed)
+const tyMissing = (rack, need) => {
+  if (!rack) return "";
+  const left = [...rack], miss = [];
+  for (const c of need) { const j = left.indexOf(c); if (j < 0) miss.push(c === "?" ? "a blank" : c); else left.splice(j, 1); }
+  return miss.length ? `The rack has no ${miss.join(", ")}. Put every tile played or swapped in the rack, or leave it empty.` : "";
+};
+// put one turn on: plays are scored against the board as it is now; false if a play no longer fits
+function tyApply(T, e) {
+  if (e.k === "play" || e.k === "off") {
+    if (e.t.some(([i]) => T.board[i] !== ".")) return false;
+    const r = scorePlay(strCells(T.board), new Map(e.t.map(([i, l, b]) => [i, { ch: AZ[l], b: !!b }])));
+    if (!r || r.error) return false;
+    const w0 = r.words[0];
+    Object.assign(e, { w: w0.parts.map(x => x.b ? x.ch.toLowerCase() : x.ch).join(""), at: bAt(w0.start, w0.dir), s: r.total });
+    e.before = { board: T.board, rack: e.before?.rack || "", bag: "" };
+    // challenged off: the tiles come back off and the score with them, so the board and total stay as they were
+    if (e.k === "play") { T.board = putPlay(T.board, { tiles: e.t }); T.scores[e.p] += e.s; }
+  } else {
+    e.before = { board: T.board, rack: e.before?.rack || "", bag: "" };
+    if (!tyTurnKinds.includes(e.k)) T.scores[e.p] += e.s;
+  }
+  e.tot = T.scores[e.p];
+  if (tyTurnKinds.includes(e.k)) T.turn = 1 - e.p;
+  T.log.push(e);
+  return true;
+}
+// start the board again and put these turns on; the first that doesn't fit, and the rest, are set aside
+function tyRebuild(T, entries) {
+  Object.assign(T, { board: ".".repeat(225), scores: [0, 0], turn: 0, log: [] });
+  const k = entries.findIndex(e => !tyApply(T, e));
+  if (k >= 0) { T.later = [...entries.slice(k), ...T.later]; T.fixing = true; tyLoad(T, T.later[0]); }
+}
+// a turn's details into the boxes, to change it
+function tyLoad(T, e) {
+  Object.assign(T, { turn: e.p, rack: e.before?.rack || "", pend: new Map(), swap: "", time: "", cur: -1, blank: false, msg: "" });
+  if (e.k === "play" || e.k === "off") T.pend = new Map(e.t.map(([i, l, b]) => [i, { ch: AZ[l], b: !!b }]));
+  else if (e.k === "swap") T.swap = e.n ? String(e.n) : e.x;
+  else if (e.k === "time") T.time = String(-e.s);
+}
+// the set-aside turns back on, until one no longer fits
+function tyPutBack(T) {
+  T.fixing = false;
+  while (T.later.length) {
+    const e = T.later[0];
+    if (!tyApply(T, e)) { T.fixing = true; tyLoad(T, e); T.msg = `Turn ${T.log.length + 1} doesn't fit on the board any more. Change it and add it, and the rest go back on.`; return; }
+    T.later.shift();
+  }
+}
+// a finished turn: added in place of the one being changed, then the set-aside turns go back on
+function tyPush(T, e) {
+  // a turn replaces the turn being changed, and a time penalty a time penalty; anything else goes in before it
+  const old = T.fixing && tyTurnKinds.includes(e.k) === tyTurnKinds.includes(T.later[0].k) ? T.later.shift() : null;
+  if (old?.k === "off" && e.k === "play") e.k = "off";
+  if (!tyApply(T, e)) { T.msg = "That play doesn't fit on the board."; if (old) T.later.unshift(old); return; }
+  Object.assign(T, { rack: "", swap: "", time: "", pend: new Map(), cur: -1, blank: false, msg: "" });
+  if (T.later.length) tyPutBack(T);
+}
+const tyDesc = e => e.k === "play" || e.k === "off" ? e.w.toUpperCase() : e.k === "swap" ? "a swap" : e.k === "pass" ? "a pass" : e.k === "time" ? "a time penalty" : "the end";
+// a saved game, as turns to type over
+function tyFromGame(g) {
+  const P = gcgParse(g.gcg), T = { ...tyFresh(), names: [...P.names], edit: g.id }, out = [];
+  // a rack that's only the tiles played (or swapped) was a guess, not known: leave it empty
+  const known = (rack, used) => !rack || rack === "?" || sortRack(rack) === sortRack(used) ? "" : rack;
+  for (const e of P.ev) {
+    const b = r => ({ before: { rack: r } });
+    if (e.k === "play") out.push({ p: e.p, k: e.off ? "off" : "play", t: e.t, ...b(known(e.rack, e.t.map(t => t[2] ? "?" : AZ[t[1]]).join(""))) });
+    else if (e.k === "swap") out.push({ p: e.p, k: "swap", x: e.x, ...b(known(e.rack, e.x)) });
+    else if (e.k === "pass") out.push(e.n ? { p: e.p, k: "swap", x: "", n: e.n } : { p: e.p, k: "pass", ...b(known(e.rack, "")) });
+    else if (e.k === "time" || e.k === "bonus") out.push({ p: e.p, k: e.k, s: e.s });
+    else if (e.k === "end") out.push({ p: e.p, k: e.s < 0 ? "left" : "out", x: e.x, s: e.s });
+  }
+  tyRebuild(T, out);
+  return T;
+}
+// open a saved game to change it; a game being typed in is kept aside until the change is saved or dropped
+function tyEditGame(g) {
+  const cur = tyGet();
+  if (!cur.edit && (cur.log.length || cur.later.length)) store.set("typedAside", store.get("typed", null));
+  TY = tyFromGame(g); tySave(); location.hash = "board/type";
+}
+const tyEndEdit = () => { TY = null; store.set("typed", store.get("typedAside", null)); store.set("typedAside", null); };
 function viewType() {
   const T = tyGet(), r = T.pend.size ? scorePlay(strCells(T.board), T.pend) : null;
   const g = { names: T.names, mode: "typed", log: T.log };
+  const last = T.log[T.log.length - 1], held = T.fixing ? T.later[0] : null, editing = !!T.edit;
+  const aside = T.later.length ? `<div class="tyaside">${held
+    ? `<p class="small" style="margin:0 0 8px"><b>Changing turn ${T.log.length + 1}</b>, ${esc(T.names[held.p])}'s ${esc(tyDesc(held))}. Change it below and add it${T.later.length > 1 ? `; the ${T.later.length - 1} turn${T.later.length > 2 ? "s" : ""} after it go back on` : ""}.</p>
+      <div class="row"><button class="btn sm" id="tyRemove">Remove this turn</button><button class="btn sm" id="tyInsert">Add a missed turn before it</button><button class="btn sm" id="tyKeep">Leave it as it was</button></div>`
+    : `<p class="small" style="margin:0 0 8px">${T.later.length} later turn${T.later.length === 1 ? " is" : "s are"} set aside. Add the missed turn${T.log.length ? "" : "s"}, then put them back.</p>
+      <div class="row"><button class="btn sm primary" id="tyBack">Put the ${T.later.length} back</button></div>`}</div>` : "";
   $("#view").innerHTML = `${boardSeg("type")}
   <div class="bgrid rvgrid"><div class="gmain">
     <div class="gscore">${[0, 1].map(p => `<div class="${T.turn === p ? "on" : ""} p${p}"><span>${esc(T.names[p])}</span><b>${T.scores[p]}</b></div>`).join(`<div class="gbag"><b>${T.log.length}</b>turns</div>`)}</div>
     <div id="tyBoard">${boardHTML(strCells(T.board), T.pend, T.cur, T.dir, false, { pend: true })}</div>
   </div>
   <div class="bside">
-    <div class="card"><h2 class="lbl">Type in a game</h2>
+    <div class="card"><h2 class="lbl">${editing ? "Change a game" : "Type in a game"}</h2>
       <div class="row"><input class="arack gname" id="tyN0" value="${esc(T.names[0])}" maxlength="20" aria-label="First player"><input class="arack gname" id="tyN1" value="${esc(T.names[1])}" maxlength="20" aria-label="Second player"></div>
-      <p class="small" style="margin:8px 0 0">For each turn: tap where the word starts, type it (letters already on the board are skipped; ? then a letter is a blank; Space turns the arrow). The score is worked out for you.</p></div>
+      <p class="small" style="margin:8px 0 0">For each turn: tap where the word starts, type it (letters already on the board are skipped; Space turns the arrow). For a blank, press Blank or type ? before its letter. The score is worked out for you. Tap a turn in the list to change it.</p></div>
     <div class="card"><h2 class="lbl">${whose(T.names[T.turn])} turn</h2>
       <div class="row"><input class="arack" id="tyRack" value="${esc(T.rack)}" maxlength="7" placeholder="Rack, if you know it" autocapitalize="characters" autocomplete="off" spellcheck="false"></div>
-      <p class="small" style="margin:6px 0 10px">The rack makes the review useful: Macondo compares the play with everything that rack could have done. Leave it empty for the other player if you don't know it.</p>
+      <p class="small" style="margin:6px 0 10px">The whole rack, with the tiles played too (? for a blank). It makes the review useful: Macondo compares the play with everything that rack could have done. Leave it empty for the other player if you don't know it.</p>
       ${r?.error ? `<p class="small">${r.error}</p>` : r ? workHTML(r, true) : ""}
-      <div class="row" style="margin-top:10px"><button class="btn primary" id="tyAdd" ${r && !r.error ? "" : "disabled"}>Add play${r && !r.error ? " " + r.total : ""}</button><button class="btn" id="tyPass">Pass</button>
-        <input class="arack" id="tySwap" value="${esc(T.swap)}" maxlength="7" placeholder="Swapped" style="width:7em" autocapitalize="characters" autocomplete="off" spellcheck="false"><button class="btn" id="tySwapGo">Swap</button></div></div>
-    <div class="card"><h2 class="lbl">Plays</h2>${logHTML(g)}
-      <div class="row" style="margin-top:10px"><button class="btn sm" id="tyUndo" ${T.log.length ? "" : "disabled"}>Undo last</button><button class="btn sm" id="tyClear" ${T.log.length ? "" : "disabled"}>Start again</button><span style="flex:1"></span><button class="btn sm primary" id="tyDone" ${T.log.length ? "" : "disabled"}>Finish and save</button></div></div>
+      ${T.msg ? `<p class="small bad">${esc(T.msg)}</p>` : ""}
+      <div class="row" style="margin-top:10px"><button class="btn primary" id="tyAdd" ${r && !r.error ? "" : "disabled"}>Add play${r && !r.error ? " " + r.total : ""}</button><button class="btn ${T.blank ? "on" : ""}" id="tyBlank" aria-pressed="${T.blank}" title="The next letter is a blank (or type ? first)">Blank</button><button class="btn" id="tyPass">Pass</button></div>
+      <div class="row" style="margin-top:8px"><input class="arack" id="tySwap" value="${esc(T.swap)}" maxlength="7" placeholder="Tiles, or 1–7" style="width:8em" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Tiles swapped, or how many if you don't know them"><button class="btn" id="tySwapGo">Swap</button></div>
+      <p class="small" style="margin:6px 0 0">For a swap, type the tiles, or just how many if you don't know them.</p></div>
+    <div class="card"><h2 class="lbl">Plays</h2>${aside}<div id="tyLog" class="${T.log.length ? "tylog" : ""}">${logHTML(g)}</div>
+      <div class="row" style="margin-top:10px"><button class="btn sm" id="tyUndo" ${T.log.length ? "" : "disabled"}>Undo last</button><button class="btn sm" id="tyOff" ${last?.k === "play" ? "" : "disabled"} title="The last play was a phony and came off the board">Challenged off</button></div>
+      <div class="row tytime" style="margin-top:8px"><span class="small">Time penalty</span><input class="arack" id="tyTime" value="${esc(T.time)}" inputmode="numeric" maxlength="3" placeholder="Points" style="width:5em" aria-label="Time penalty points">${[0, 1].map(p => `<button class="btn sm" data-tytime="${p}">${esc(T.names[p])}</button>`).join("")}</div>
+      <div class="row" style="margin-top:10px">${editing ? `<button class="btn sm" id="tyCancel">Drop the changes</button>` : `<button class="btn sm" id="tyClear" ${T.log.length ? "" : "disabled"}>Start again</button>`}<span style="flex:1"></span><button class="btn sm primary" id="tyDone" ${T.log.length && !T.later.length ? "" : "disabled"}>${editing ? "Save changes" : "Finish and save"}</button></div>
+      ${editing ? `<p class="small" style="margin:6px 0 0">Saving clears the game's review, so run it again after.</p>` : ""}</div>
   </div></div>${bLookSheet()}`;
   const redraw = () => { tySave(); const y = scrollY; viewType(); scrollTo(0, y); };
   bLookWire(redraw);
-  const rackOf = () => (T.rack || [...T.pend.values()].map(t => t.b ? "?" : t.ch).join("")).toUpperCase();
-  const push = e => { e.before = { board: T.board, rack: rackOf(), bag: "" }; T.log.push(e); T.turn = 1 - e.p; T.rack = ""; T.swap = ""; T.pend = new Map(); T.cur = -1; redraw(); };
   $("#tyN0").onchange = $("#tyN1").onchange = () => { T.names = [$("#tyN0").value.trim() || "Player 1", $("#tyN1").value.trim() || "Player 2"]; redraw(); };
   const clean = el => { const v = el.value.toUpperCase().replace(/[^A-Z?]/g, "").slice(0, 7); if (el.value !== v) el.value = v; return v; };
   $("#tyRack").oninput = () => { T.rack = clean($("#tyRack")); };
-  $("#tySwap").oninput = () => { T.swap = clean($("#tySwap")); };
+  // letters, or one number for a swap of tiles nobody saw
+  $("#tySwap").oninput = () => { const el = $("#tySwap"), d = el.value.match(/[1-7]/); if (/^\s*\d/.test(el.value)) { el.value = d ? d[0] : ""; T.swap = el.value; } else T.swap = clean(el); };
+  $("#tyTime").oninput = () => { const el = $("#tyTime"); el.value = el.value.replace(/\D/g, ""); T.time = el.value; };
+  const push = e => { tyPush(T, e); redraw(); };
   $("#tyAdd").onclick = () => {
     const r = scorePlay(strCells(T.board), T.pend); if (!r || r.error) return;
-    const w0 = r.words[0];
-    const p = T.turn, before = T.board, tiles = [...T.pend].sort((a, b) => a[0] - b[0]).map(([i, t]) => [i, t.ch.charCodeAt(0) - 65, t.b ? 1 : 0]);
-    T.scores[p] += r.total;
-    const e = { p, k: "play", w: w0.parts.map(x => x.b ? x.ch.toLowerCase() : x.ch).join(""), at: bAt(w0.start, w0.dir), s: r.total, t: tiles, tot: T.scores[p] };
-    T.board = putPlay(before, { tiles }); e.before = { board: before, rack: rackOf(), bag: "" };
-    T.log.push(e); T.turn = 1 - p; T.rack = ""; T.pend = new Map(); T.cur = -1; redraw();
+    const tiles = [...T.pend].sort((a, b) => a[0] - b[0]).map(([i, t]) => [i, t.ch.charCodeAt(0) - 65, t.b ? 1 : 0]);
+    const bad = tyMissing(T.rack, tiles.map(t => t[2] ? "?" : AZ[t[1]]));
+    if (bad) { T.msg = bad; return redraw(); }
+    push({ p: T.turn, k: "play", t: tiles, before: { rack: T.rack } });
   };
-  $("#tyPass").onclick = () => push({ p: T.turn, k: "pass", tot: T.scores[T.turn] });
-  $("#tySwapGo").onclick = () => { if (T.swap) push({ p: T.turn, k: "swap", x: T.swap, tot: T.scores[T.turn] }); };
-  $("#tyUndo").onclick = () => { const e = T.log.pop(); if (!e) return; if (e.k === "play") { T.board = e.before.board; T.scores[e.p] -= e.s; } T.turn = e.p; T.rack = ""; redraw(); };
-  confirmBtn($("#tyClear"), () => { TY = null; store.set("typed", null); viewType(); });
-  $("#tyDone").onclick = () => { const gm = gameAdd("typed", gcgFromLog(T.names, T.log)); TY = null; store.set("typed", null); location.hash = "board/rv-" + gm.id; };
+  $("#tyBlank").onclick = () => { T.blank = !T.blank; redraw(); if (coarse.matches && T.cur >= 0) bkInput().focus({ preventScroll: true }); };
+  $("#tyPass").onclick = () => push({ p: T.turn, k: "pass", before: { rack: T.rack } });
+  $("#tySwapGo").onclick = () => {
+    if (!T.swap) return;
+    if (/^\d$/.test(T.swap)) return push({ p: T.turn, k: "swap", x: "", n: +T.swap });
+    const bad = tyMissing(T.rack, [...T.swap]); if (bad) { T.msg = bad; return redraw(); }
+    push({ p: T.turn, k: "swap", x: T.swap, before: { rack: T.rack } });
+  };
+  $("#view").querySelectorAll("[data-tytime]").forEach(b => b.onclick = () => { const n = +T.time; if (n > 0) push({ p: +b.dataset.tytime, k: "time", s: -n }); });
+  // the last play was a phony and came off: no score, the tiles back, and the turn lost
+  $("#tyOff").onclick = () => { const e = T.log[T.log.length - 1]; if (e?.k !== "play") return; e.k = "off"; T.scores[e.p] -= e.s; e.tot = T.scores[e.p]; T.board = e.before.board; redraw(); };
+  $("#tyUndo").onclick = () => {
+    if (!T.log.length) return;
+    const later = T.later, fix = T.fixing; T.later = [];
+    tyRebuild(T, T.log.slice(0, -1)); T.later = later; T.fixing = fix && later.length > 0;
+    if (T.fixing) tyLoad(T, later[0]); else Object.assign(T, { rack: "", pend: new Map(), swap: "", time: "", msg: "" });
+    redraw();
+  };
+  // tap a turn to change it: it and the turns after are set aside, and it goes in the boxes
+  $("#view").querySelectorAll("#tyLog .glog > div").forEach((row, n) => row.onclick = () => {
+    if (!tyTurnKinds.includes(T.log[n].k) && T.log[n].k !== "time") return;
+    const rest = [...T.log.slice(n), ...T.later]; T.later = [];
+    tyRebuild(T, T.log.slice(0, n)); T.later = rest; T.fixing = true; tyLoad(T, rest[0]); redraw();
+  });
+  if ($("#tyRemove")) {
+    $("#tyRemove").onclick = () => { T.later.shift(); Object.assign(T, { pend: new Map(), rack: "", swap: "", time: "" }); tyPutBack(T); redraw(); };
+    $("#tyInsert").onclick = () => { T.fixing = false; Object.assign(T, { pend: new Map(), rack: "", swap: "", time: "", msg: "", turn: 1 - T.later[0].p }); redraw(); };
+    $("#tyKeep").onclick = () => { Object.assign(T, { pend: new Map(), rack: "", swap: "", time: "", msg: "" }); tyPutBack(T); redraw(); };
+  }
+  if ($("#tyBack")) $("#tyBack").onclick = () => { Object.assign(T, { pend: new Map(), rack: "", swap: "", time: "", msg: "" }); tyPutBack(T); redraw(); };
+  if (editing) $("#tyCancel").onclick = () => { const id = T.edit; tyEndEdit(); location.hash = gameById(id) ? "board/rv-" + id : "board"; };
+  else confirmBtn($("#tyClear"), () => { TY = null; store.set("typed", null); viewType(); });
+  $("#tyDone").onclick = () => {
+    if (T.later.length) return;
+    const gcg = gcgFromLog(T.names, T.log), old = editing && gameById(T.edit);
+    if (old) {
+      const P = gcgParse(gcg);
+      Object.assign(old, { gcg, names: P.names, scores: P.scores, review: null, job: null, err: "", edited: Date.now() });
+      delete old.woog; RVS.quick = {}; RVS.id = ""; gamesSave(); tyEndEdit(); location.hash = "board/rv-" + old.id; return;
+    }
+    const gm = gameAdd("typed", gcg); TY = null; store.set("typed", null); location.hash = "board/rv-" + gm.id;
+  };
   $("#tyBoard").addEventListener("click", ev => {
     const sq = ev.target.closest(".sq"); if (!sq) return;
     const i = +sq.dataset.i;
     if (T.pend.has(i)) T.pend.delete(i); else if (i === T.cur) T.dir = 1 - T.dir; else T.cur = i;
     redraw(); if (coarse.matches) bkInput().focus({ preventScroll: true });
   });
-  let blankNext = false;
   boardKeys(k => {
     const step = T.dir ? 15 : 1, inLine = (a, b) => b >= 0 && b < 225 && (T.dir || (a / 15 | 0) === (b / 15 | 0));
     const free = i => T.board[i] === "." && !T.pend.has(i);
-    if (k === "?") { blankNext = true; return; }
+    if (k === "?") { T.blank = !T.blank; redraw(); return; }
     if (cursorKey(T, k)) { redraw(); return; }
     if (k === "Enter") { $("#tyAdd").click(); return; }
-    if (k === "Escape") { T.pend = new Map(); redraw(); return; }
+    if (k === "Escape") { T.pend = new Map(); T.blank = false; redraw(); return; }
     if (k === "Backspace") { const last = [...T.pend.keys()].pop(); if (last !== undefined) { T.pend.delete(last); T.cur = last; } redraw(); return; }
     if (!/^[a-z]$/i.test(k) || T.cur < 0) return false;
     let at = T.cur; while (inLine(T.cur, at) && !free(at)) at += step;
     if (!inLine(T.cur, at)) return;
-    T.pend.set(at, { ch: k.toUpperCase(), b: blankNext }); blankNext = false;
+    T.pend.set(at, { ch: k.toUpperCase(), b: T.blank }); T.blank = false;
     let nx = at + step; while (inLine(at, nx) && !free(nx)) nx += step;
     T.cur = inLine(at, nx) ? nx : at;
     redraw();

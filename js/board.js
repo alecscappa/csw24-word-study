@@ -717,7 +717,7 @@ function logLine(g, e) {
     : e.k === "out" ? `${nm} went out: +${e.s}, twice ${sortRack(e.x)}` : `${nm} is left with ${sortRack(e.x) || "nothing"}: ${e.s}`;
 }
 const logHTML = (g, hl) => g.log.length ? `<div class="glog">${g.log.map((e, n) => `<div class="p${e.p}${e.k === "off" ? " off" : ""}${hl === n ? " on" : ""}">
-  <span>${esc(g.names[e.p][0])}</span><span>${e.at || ""}</span><span>${e.k === "play" || e.k === "off" ? esc(e.w) : e.k === "swap" ? (g.mode === "friend" ? "Swap" : "Swap " + sortRack(e.x)) : e.k === "pass" ? "Pass" : e.k === "chal" ? "Challenge" : e.k === "out" ? "Out " + sortRack(e.x) : "Left " + (sortRack(e.x) || "–")}</span>
+  <span>${esc(g.names[e.p][0])}</span><span>${e.at || ""}</span><span>${e.k === "play" || e.k === "off" ? esc(e.w) : e.k === "swap" ? (g.mode === "friend" ? "Swap" : "Swap " + (e.n || sortRack(e.x))) : e.k === "pass" ? "Pass" : e.k === "chal" || e.k === "bonus" ? "Challenge" : e.k === "time" ? "Time penalty" : e.k === "out" ? "Out " + sortRack(e.x) : "Left " + (sortRack(e.x) || "–")}</span>
   <b>${e.k === "play" ? e.s : e.k === "off" ? "0" : e.k === "swap" || e.k === "pass" ? "0" : (e.s > 0 ? "+" : "") + e.s}</b><span class="small">${e.tot}</span></div>`).join("")}</div>` : `<p class="empty">No plays yet.</p>`;
 const scoreHTML = (g, active) => `<div class="gscore">${[0, 1].map(p => `<div class="${active === p ? "on" : ""} p${p}"><span>${esc(g.names[p])}</span><b>${g.scores[p]}</b></div>`).join(`<div class="gbag"><b>${g.bag.length}</b>in bag</div>`)}</div>`;
 // the tiles a player can't see, by letter

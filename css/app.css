@@ -926,6 +926,10 @@ main.wrap:has(> .foc) { max-width: 1400px; }
 .glog > div.p1 > span:first-child { background: var(--link); color: var(--panel); }
 .glog > div > span:nth-child(3) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--display); font-weight: 700; letter-spacing: .03em; }
 .glog > div.off > span:nth-child(3) { text-decoration: line-through; color: var(--bad); }
+.tylog .glog > div { cursor: pointer; }
+.tylog .glog > div:hover { background: var(--chip); }
+.tyaside { padding: 10px; margin: 0 0 10px; border: 1px dashed var(--line); border-radius: 8px; }
+.tytime { align-items: center; }
 .glog b, .glog .small { text-align: right; }
 .unseen { display: flex; flex-wrap: wrap; gap: 4px; }
 .unseen span { display: inline-flex; align-items: baseline; gap: 2px; padding: 2px 6px; border-radius: 5px; background: var(--chip); border: 1px solid var(--line); font: 700 .9rem var(--display); }
