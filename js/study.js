@@ -1783,9 +1783,9 @@ function practicePlay(pool, o, opts, wire) {
   cardTimer(o, () => !P.done, () => finish(SET.hideCount && allFound()));
 }
 // ---------- options on the Practice and Quiz cards, kept in Settings so both share them ----------
-// extra letters: 2 and 3-letter cards only, dealt from a real bag. The answers are the words of up to 3 letters in the
+// extra letters: 2 to 5-letter cards only, dealt from a real bag. The answers are the words of up to 5 letters in the
 // filtered list that the rack makes; longer words it happens to make don't count
-const RACK_LEN = 3, RACK_SIZES = [0, 5, 7];
+const RACK_LEN = 5, RACK_SIZES = [0, 5, 7];
 const rackFor = letters => letters.length <= RACK_LEN && +SET.rackSize > letters.length ? +SET.rackSize : 0;
 const canMake = (w, rack) => { const c = {}; for (const ch of rack) c[ch] = (c[ch] || 0) + 1; for (const ch of w) if (!c[ch]--) return false; return true; };
 // a rack with too many answers is dealt again, so a card stays a sensible size (if none fits, the one with the fewest)

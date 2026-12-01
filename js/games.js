@@ -584,7 +584,7 @@ const rrCat = w => RR_CATS.find(c => c.test(w)).id;
 const rrLens = () => store.get("rackLens", [3, 4, 5, 6, 7]);
 const rrWords = rack => { const rc = counts(rack), lens = rrLens(), out = []; for (let n = 2; n <= rack.length; n++) if (lens.includes(n)) for (const w of BYLEN[n] || []) if (!blanksNeeded(w, rc)) out.push(w); return out; };
 const RR_OK = { rand: () => true, bingo: r => ANA.has(alpha(r)), vowels: r => vowels(r) >= 5, cons: r => vowels(r) <= 1, power: r => /[JQXZ]/.test(r) };
-function dealRack(kind) {
+function dealRummage(kind) {
   for (let i = 0; i < 2000; i++) {
     const rack = shuffle([...RR_BAG]).slice(0, 7).join("");
     if (!RR_OK[kind](rack)) continue;
@@ -646,9 +646,9 @@ function rrCoach(G) {
 }
 function viewRack() {
   let kind = store.get("rackKind", "rand"), tab = store.get("rackTab", "missed"), pick = null, G = gmGet("rack");
-  if (!G) G = dealRack(kind);
+  if (!G) G = dealRummage(kind);
   if (!G) return gmEmpty("Rack Rummage", "Couldn't deal a rack. Try another kind.");
-  const fresh = () => { G = dealRack(kind); pick = null; if (!G) return viewRack(); draw(); window.scrollTo(0, 0); };
+  const fresh = () => { G = dealRummage(kind); pick = null; if (!G) return viewRack(); draw(); window.scrollTo(0, 0); };
   // the kind of rack, and which word lengths count (kept for next time)
   const pills = () => `<div class="copts">${RR_KINDS.map(([k, n]) => `<button type="button" class="pill ${kind === k ? "on" : ""}" data-rrkind="${k}">${n}</button>`).join("")}</div>
     <div class="copts rr-lens"><span class="small">Lengths</span>${[2, 3, 4, 5, 6, 7].map(n => `<button type="button" class="pill ${rrLens().includes(n) ? "on" : ""}" data-rrlen="${n}" aria-pressed="${rrLens().includes(n)}">${n}s</button>`).join("")}</div>`;
