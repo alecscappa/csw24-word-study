@@ -436,6 +436,15 @@ body.sheet-open { overflow: hidden; }
 .stemrow p { flex: 1; margin: 0; line-height: 1.7; }
 .stemrow .ib2:disabled { opacity: .3; cursor: default; }
 .stems .al { font: 700 1.05rem var(--display); letter-spacing: .08em; }
+/* patterns under a card's answers: each short word's shape, where its awkward tiles sit, and its anagram count */
+.pats { margin: 14px 6px 0; padding: 12px 6px 4px; border-top: 1px solid var(--line); text-align: left; }
+.pats .lbl { margin: 0 0 6px; }
+.pat { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 4px 0; }
+.pat > span { flex: 1; min-width: 12em; color: var(--muted); font-size: .9rem; }
+.pat > a.small { color: var(--accent-text); }
+.wpat { margin: 10px 0 0; }
+.wpat b { font-weight: 600; }
+.tdpat .pr { display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 8px 0 12px; }
 .found .w.blank { color: var(--muted); border-style: dashed; background: none; letter-spacing: .1em; cursor: default; opacity: .6; }
 .rack { padding: 14px 6px 12px; border-radius: 14px; background: linear-gradient(180deg, color-mix(in srgb, var(--tile-edge) 72%, #000), color-mix(in srgb, var(--tile-edge) 50%, #000)); box-shadow: inset 0 2px 0 rgb(255 255 255 / .2), 0 6px 14px -4px rgb(0 0 0 / .4); }
 .rack .tiles { justify-content: center; gap: 5px; flex-wrap: nowrap; }

@@ -59,7 +59,7 @@ VIEWS.w = (arg) => {
          <div class="stat"><b>#${e.p.toLocaleString()}</b><span>probability of ${BYLEN[w.length].length.toLocaleString()} ${w.length}s</span></div>
          <div class="stat"><b>#${e.pl.toLocaleString()}</b><span>playability</span></div>
          <div class="stat"><b>${vowels(w)} of ${w.length}</b><span>vowels</span></div>
-       </div></div></div>`
+       </div>${valid && w.length <= 8 ? `<p class="small wpat">Pattern: <b>${patternOf(w).join(" · ")}</b>${fourPicksOf(w) ? ` · <a href="#lists/${fourPicksOf(w)}">4s like this ›</a>` : ""}</p>` : ""}</div></div>`
     : `<div class="card"><h2 class="lbl">Not in the lexicon</h2><p class="empty">${esc(w)} is not a valid CSW24 word.${ana.length ? " Valid anagrams of these letters:" : ""}</p>${ana.length ? `<div class="words" style="margin-top:8px">${ana.map(chip).join("")}</div>` : ""}</div>`;
   const groupsHTML = list => list.map(([L, g]) => `<div class="grp"><b>${L}</b><div class="words">${g.map(chip).join("")}</div></div>`).join("");
   html += `<div class="card"><h2 class="lbl">Anagrams (${ana.length})</h2>${ana.length ? `<div class="words">${ana.map(chip).join("")}</div>` : `<p class="empty">No other anagrams.</p>`}</div>
@@ -89,7 +89,7 @@ VIEWS.w = (arg) => {
           <div class="stat"><b>#${e.pl.toLocaleString()}</b><span>playability</span></div>
           <div class="stat"><b>${vowels(w)} of ${w.length}</b><span>vowels</span></div>
           ${qs ? `<div class="stat"><b>${qs[0]}✓ ${qs[1]}✗</b><span>your record</span></div>` : ""}
-        </div>${inGroups.length ? `<div class="badges">${inGroups.map(g => `<a class="badge plain" href="#lists/${g.id}">${esc(g.name)}</a>`).join("")}</div>` : ""}</div>${onlineCard}` : `<div class="card"><p class="empty">${esc(w)} is not a valid CSW24 word.</p></div>`,
+        </div>${valid && w.length <= 8 ? `<p class="small wpat">Pattern: <b>${patternOf(w).join(" · ")}</b>${fourPicksOf(w) ? ` · <a href="#lists/${fourPicksOf(w)}">4s like this ›</a>` : ""}</p>` : ""}${inGroups.length ? `<div class="badges">${inGroups.map(g => `<a class="badge plain" href="#lists/${g.id}">${esc(g.name)}</a>`).join("")}</div>` : ""}</div>${onlineCard}` : `<div class="card"><p class="empty">${esc(w)} is not a valid CSW24 word.</p></div>`,
     };
     html = `<div class="wtop"><div class="hero">
         ${valid ? `<button type="button" class="hstar ${starred ? "on" : ""}" id="starBtn" aria-label="Star ${w}">${starred ? "★" : "☆"}</button>` : ""}
@@ -605,7 +605,8 @@ VIEWS.lists = (id) => {
   else {
     const g = groupOf(id), of = g && (famOf(g.fam) || famOfList(g.id));
     if (!g) listsHome();
-    else if (g.fam && of) famView(of);
+    // (a list of picks, like More like it's, opens the family with those picks lit)
+    else if (g.fam && of) { if (g.picks) store.set("famb:" + of.id, g.picks); famView(of); }
     else if (of && !of.build) famView(of, g.id);
     else listView(g);
   }
@@ -1316,7 +1317,7 @@ function check(ans, force) {
   Q.answered = true;
   // the mark is only saved on Next, so the left button can still switch it
   $("#qfb").innerHTML = `<p class="fb" id="qverdict" style="margin:12px 0 6px"></p><div class="words" style="align-items:center;justify-content:center">${reveal}</div>
-    ${mode === "anagram" ? stemsHTML(alpha(q.w)) : mode === "pattern" ? `<div class="rows" style="margin-top:8px">${fitWords(q.show).map(w => rowHTML(w)).join("")}</div>`
+    ${mode === "anagram" ? stemsHTML(alpha(q.w)) + patternHTML(quizWant(q)) : mode === "pattern" ? `<div class="rows" style="margin-top:8px">${fitWords(q.show).map(w => rowHTML(w)).join("")}</div>`
       : mode === "hooks" ? `<div class="rows" style="margin-top:8px">${[q.w, ...hookWords(q.w)].map(w => rowHTML(w)).join("")}</div>` : `<p class="small" style="margin:8px 0 0">${esc(e.d)}</p>`}`;
   const mark = Q.mark = v => { Q.ok = v; rest(v); $("#qverdict").className = "fb " + (v ? "ok" : "no"); $("#qverdict").textContent = v ? "Correct" : "Not quite"; Q.marks(); saveQ(); };
   mark(ok);
@@ -1720,7 +1721,7 @@ function practicePlay(pool, o, opts, wire) {
   // while playing: a chip per word (dots until found). Once marked: the words with hooks and definitions, in the
   // card at the top (each opens its word page; coming back finds this card as it was)
   const chips = () => { const seen = [...new Set([...P.want, ...P.found])]; $("#pchips").innerHTML = P.done
-    ? `<div class="rows sashow">${seen.map(x => quizRow(x, P.found.includes(x) || P.verdict.ok ? "got" : "miss")).join("")}</div>${stemsHTML(P.letters)}`
+    ? `<div class="rows sashow">${seen.map(x => quizRow(x, P.found.includes(x) || P.verdict.ok ? "got" : "miss")).join("")}</div>${stemsHTML(P.letters)}${patternHTML(seen)}`
     : seen.filter(x => !SET.hideCount || P.found.includes(x)).map(x => P.found.includes(x) ? `<a class="w got" href="#w/${x}">${x}</a>` : `<span class="w blank">${"•".repeat(x.length)}</span>`).join(""); };
   const finish = ok => {
     P.done = true; P.verdict = { letters: P.letters, want: P.want, ok };

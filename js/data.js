@@ -189,6 +189,9 @@ const GROUPS = [
   { id: "f4h", name: "4s with an H", len: 4, blurb: "Like OHIA, HUIA and HIDE.", test: w => w.length === 4 && w.includes("H") },
   { id: "f4v", name: "4s with a V", len: 4, blurb: "Like EVOE, VIAE and EAVE.", test: w => w.length === 4 && w.includes("V") },
   { id: "f4yany", name: "4s with a Y", len: 4, blurb: "Like YATE, EYOT and TYNE.", test: w => w.length === 4 && w.includes("Y") },
+  { id: "f4pfront", name: "4s with K, W, F, H, V or Y at the front", len: 4, blurb: "Like WIDE, KITE and HOTE.", test: w => w.length === 4 && "KWFHVY".includes(w[0]) },
+  { id: "f4pmid", name: "4s with K, W, F, H, V or Y inside", len: 4, blurb: "Like OKEH, AWED and TOFT.", test: w => w.length === 4 && /[KWFHVY]/.test(w.slice(1, 3)) },
+  { id: "f4pend", name: "4s with K, W, F, H, V or Y at the end", len: 4, blurb: "Like TEAK, DHOW and TOEY.", test: w => w.length === 4 && "KWFHVY".includes(w[3]) },
   { id: "f4big", name: "4s worth 12 or more", len: 4, blurb: "Face value 12 points or more, like QADI, QAID and QATS.", test: w => w.length === 4 && score(w) >= 12 },
   { id: "f4ana", name: "4s with three or more anagrams", len: 4, blurb: "Racks of four that make three words or more, like GITE, ONER and TIDE.", test: w => w.length === 4 && anagrams(w).length >= 3 },
   { id: "f4lone", name: "4s with no anagram", len: 4, blurb: "The only word from their letters, like EUOI, OWIE and JIAO.", test: w => w.length === 4 && anagrams(w).length === 1 },
@@ -293,7 +296,10 @@ const FAMILIES = [
     ["Shape", ["cvcv", "cvvc", "cvcc", "ccvc", "vcvc", "vccv", "vccc", "cccv", "ccvv", "vvcv", "cvvv"].map(s => [s.toUpperCase(), "s4" + s])],
     ["Letter", [["K", "f4k"], ["W", "f4w"], ["F", "f4f"], ["H", "f4h"], ["V", "f4v"], ["Y", "f4yany"], ["Y the only vowel", "f4y"], ["Ending in Y", "f4endy"]]],
     ["Letters", [["A double letter", "f4dbl"], ["A split pair", "f4pair"], ["Starts and ends alike", "f4ends"], ["One-point tiles", "f4onept"]]],
-    ["More", [["Worth 12 or more", "f4big"], ["3 or more anagrams", "f4ana"], ["No anagram", "f4lone"], ["No hooks", "nohook4"]]]] },
+    ["More", [["Worth 12 or more", "f4big"], ["3 or more anagrams", "f4ana"], ["No anagram", "f4lone"], ["No hooks", "nohook4"]]],
+    ["Where the letter sits", [["At the front", "f4pfront"], ["Inside", "f4pmid"], ["At the end", "f4pend"]]]],
+    // with a single letter picked (K, W…), Where means that letter, not any of them: [Letter row, Where row]
+    place: [1, 4] },
   { id: "famhook", sect: "Short words and hooks", name: "Hook builder", blurb: "Words made by hooking a letter onto a shorter word, step by step up from the 2s.", one: true, rows: [
     ["2s and 3s", [["3s, hook in front", "f2"], ["3s, hook on the end", "b2"], ["2s with hooks both ends", "both2"], ["3s with hooks both ends", "both3"], ["3s, back hooks only", "back3"]]],
     ["4s from a 3", [["Hook in front", "f3"], ["S in front", "fs3"], ["Front hook not S", "fns3"], ["Hook on the end", "b3"], ["End hook not S", "b3nos"], ["Either end", "fb3"], ["Not built on a 3", "no3"]]],
@@ -340,6 +346,30 @@ for (const f of FAMILIES) f.test = (w, e) => famIds(f).some(id => GROUPS.find(g 
 const famRows = f => f.build ? f.build.rows : f.rows.map(([n, items]) => [n, items]);
 // a list made of picks in a family (design B), with an id like "b:fam4:0,-1,2,-1" so Practice and Quiz can find it again
 const builtMemo = new Map();
+const placed = (f, p) => f.place && p[f.place[1]] >= 0 && famRows(f)[f.place[0]][1][p[f.place[0]]]?.[0].length === 1;
+// ---------- patterns: what to notice about a short word. Its shape (C consonant, V vowel, Y a consonant), where its
+// awkward tiles sit, and how many anagrams it has; for a 4, the Four-letter words picks that hold it ----------
+const ODD_TILES = "JQXZKWFHVY";
+function patternOf(w) {
+  const out = [shape(w).toUpperCase()], seen = new Set();
+  [...w].forEach((c, i) => { if (ODD_TILES.includes(c) && !seen.has(c)) { seen.add(c); out.push(`${c} ${i === 0 ? "at the front" : i === w.length - 1 ? "at the end" : "inside"}`); } });
+  if (!/[AEIOU]/.test(w)) out.push(w.includes("Y") ? "Y the only vowel" : "no vowel");
+  const n = anagrams(w).length - 1;
+  out.push(n ? `${n} anagram${n === 1 ? "" : "s"}` : "no anagram");
+  return out;
+}
+// the Four-letter words list for a 4's shape, its first K/W/F/H/V/Y and where that sits ("b:fam4:…"), or ""
+function fourPicksOf(w) {
+  if (w.length !== 4 || !DICT.has(w)) return "";
+  const rows = famRows(famOf("fam4")), L = [...w].find(c => "KWFHVY".includes(c)), at = L ? w.indexOf(L) : -1;
+  const p = [rows[0][1].findIndex(x => x[0] === shape(w).toUpperCase()), L ? rows[1][1].findIndex(x => x[0] === L) : -1, -1, -1, at < 0 ? -1 : at === 0 ? 0 : at === 3 ? 2 : 1];
+  return p.every(x => x < 0) ? "" : "b:fam4:" + p.join(",");
+}
+const patternHTML = ws => {
+  ws = ws.filter(w => w.length >= 3 && w.length <= 5);
+  return ws.length ? `<div class="pats"><p class="lbl">Patterns</p>${ws.map(w => { const b = fourPicksOf(w);
+    return `<div class="pat"><a class="w" href="#w/${w}">${w}</a><span>${patternOf(w).join(" · ")}</span>${b ? `<a class="small" href="#lists/${b}">More like it ›</a>` : ""}</div>`; }).join("")}</div>` : "";
+};
 function builtGroup(id) {
   if (builtMemo.has(id)) return builtMemo.get(id);
   const [, fid, p = ""] = id.split(":"), f = famOf(fid);
@@ -349,9 +379,15 @@ function builtGroup(id) {
   const labels = rows.map((r, i) => r[1][picks[i]]?.[0]).filter(Boolean);
   let test;
   if (f.build) test = f.build.test(picks);
-  else { const ts = rows.map((r, i) => picks[i] >= 0 ? GROUPS.find(g => g.id === r[1][picks[i]][1]).test : null).filter(Boolean); test = ts.length ? (w, e) => ts.every(t => t(w, e)) : f.test; }
+  else {
+    let ts = rows.map((r, i) => picks[i] >= 0 ? GROUPS.find(g => g.id === r[1][picks[i]][1]).test : null);
+    const [lr, pr] = f.place || [], L = f.place && rows[lr][1][picks[lr]]?.[0];
+    if (L?.length === 1 && picks[pr] >= 0) { const at = picks[pr]; ts[pr] = w => [...w].some((c, i) => c === L && (at === 0 ? i === 0 : at === 2 ? i === w.length - 1 : i > 0 && i < w.length - 1)); }
+    ts = ts.filter(Boolean);
+    test = ts.length ? (w, e) => ts.every(t => t(w, e)) : f.test;
+  }
   // (from = the lists picked, so its words can come from theirs rather than going through every word)
-  const g = { id, name: [f.name, ...labels].join(" · "), blurb: f.blurb, test, fam: f.id, picks, from: f.build ? null : rows.map((r, i) => picks[i] >= 0 ? r[1][picks[i]][1] : null).filter(Boolean) };
+  const g = { id, name: [f.name, ...labels].join(" · "), blurb: f.blurb, test, fam: f.id, picks, from: f.build || placed(f, picks) ? null : rows.map((r, i) => picks[i] >= 0 ? r[1][picks[i]][1] : null).filter(Boolean) };
   builtMemo.set(id, g);
   return g;
 }

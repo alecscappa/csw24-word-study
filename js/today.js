@@ -12,6 +12,15 @@ function wordOfDay() {
   const pool = range(4, 7).flatMap(n => (BYLEN[n] || []).filter(w => { const e = DICT.get(w); return e.p <= 1500 && e.d && !e.d.startsWith("<"); }));
   return (wotdMemo = [k, pool.length ? pool[h % pool.length] : ""])[1];
 }
+// a small group of 4s for the day, the same for everyone: a shape with one of K W F H V Y (8 to 40 words)
+let patMemo = ["", null];
+function patternOfDay() {
+  const k = dayKey(); if (patMemo[0] === k) return patMemo[1];
+  let h = 7; for (const c of k) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const rows = famRows(famOf("fam4")), pool = [];
+  rows[0][1].forEach((_, s) => range(0, 5).forEach(l => { const g = groupOf(`b:fam4:${s},${l},-1,-1,-1`), n = groupWords(g).length; if (n >= 8 && n <= 40) pool.push(g); }));
+  return (patMemo = [k, pool.length ? pool[h % pool.length] : null])[1];
+}
 // the list after the last one in its folder (a family counts as one), or null when it's the folder's last
 function nextInFolder(g) {
   for (const [name, items] of listSections()) {
@@ -63,8 +72,8 @@ VIEWS.today = () => {
       <div class="hooks">Hooks ${we.fh ? `<span class="hk">${we.fh.toUpperCase()}</span>` : `<span class="none">–</span>`} ${wd} ${we.bh ? `<span class="hk">${we.bh.toUpperCase()}</span>` : `<span class="none">–</span>`}</div></div>` : "";
   const head = `<div class="td-head"><h2 class="title">Today</h2><span class="small">${date(phone() ? { weekday: "short", day: "numeric", month: "short" } : { weekday: "long", day: "numeric", month: "long" })}</span></div>`;
   // Next in your folder fills in with the list's numbers, below Almost learnt
-  const left = hero + keep + almostCard + `<div id="tdNext" hidden></div>`, right = goalCard + wotd + missedCard;
-  $("#view").innerHTML = `<div class="today">${head}${phone() ? `<div class="col">${hero}${goalCard}${keep}${almostCard}<div id="tdNext" hidden></div>${missedCard}${wotd}</div>`
+  const left = hero + keep + almostCard + `<div id="tdNext" hidden></div>`, right = goalCard + `<div id="tdPat" hidden></div>` + wotd + missedCard;
+  $("#view").innerHTML = `<div class="today">${head}${phone() ? `<div class="col">${hero}${goalCard}${keep}${almostCard}<div id="tdNext" hidden></div><div id="tdPat" hidden></div>${missedCard}${wotd}</div>`
     : `<div class="tdgrid"><div class="col">${left}</div><div class="col">${right}</div></div>`}</div>`;
   $("#tdReview")?.addEventListener("click", () => {
     saveSettings({ practice: { ...PO_DEFAULT, mode: "anagram", order: SET.practice?.order || "rand", rev: !!SET.practice?.rev, lens: [], sMiss: true } });
@@ -75,6 +84,19 @@ VIEWS.today = () => {
   $("#tdQuiz")?.addEventListener("click", () => quizList(last));
   $("#tdAlmost")?.addEventListener("click", () => finishRacks(last, almost.map(x => x.a)));
   $("#tdMissed")?.addEventListener("click", () => { quizSetup = { ...quizSetup, source: "missed", lens: [], starOnly: false }; store.set("quizSetup", quizSetup); location.hash = "quiz"; });
+  // the pattern of the day fills in after the first paint (its words may need working out)
+  setTimeout(() => {
+    const box = $("#tdPat"), g = box && patternOfDay();
+    if (!g) return;
+    const ws = [...groupWords(g)].sort((a, b) => DICT.get(a).p - DICT.get(b).p), [, sh, L] = g.name.split(" · ");
+    const [n, all] = listPct(g);
+    box.outerHTML = `<div class="card tdpat"><p class="lbl">Pattern of the day</p>
+      <div class="row2"><div><span class="nm">${sh} with a ${L}</span><span class="sm2">${all} four-letter words · ${n} learnt</span></div>${tilesHTML(ws[0], true)}</div>
+      <div class="pr mwords">${ws.slice(0, 8).map(w => `<a href="#w/${w}">${w}</a>`).join(" ")}${ws.length > 8 ? ` <span>and ${ws.length - 8} more</span>` : ""}</div>
+      <div class="acts"><button type="button" class="btn sm primary" id="tdPatGo">▶ Practise</button><button type="button" class="btn sm" id="tdPatQuiz">Quiz</button><a class="btn sm" href="#lists/${g.id}">Open</a></div></div>`;
+    $("#tdPatGo").onclick = () => playList(g);
+    $("#tdPatQuiz").onclick = () => quizList(g);
+  }, 40);
   // the list's numbers after the first paint, as on the Lists page
   if (last && !last.special) setTimeout(() => {
     if (!$("#tdKeepBar")) return;

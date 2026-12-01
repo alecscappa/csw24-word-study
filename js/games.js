@@ -569,7 +569,7 @@ function viewQuartets() {
 // racks come from a full bag (no blanks), not from the Words from choice. A tally of each kind, kept across racks,
 // says which kind you miss most ----------
 if (typeof SYNC_KEYS !== "undefined") SYNC_KEYS.push("rackStats");
-const RR_KINDS = [["rand", "Random"], ["bingo", "Bingo-ish"], ["vowels", "Too many vowels"], ["cons", "Too many consonants"], ["power", "Power tiles"]];
+const RR_KINDS = [["rand", "Random"], ["bingo", "Bingo-ish"], ["vowels", "Too many vowels"], ["cons", "Too many consonants"], ["power", "Power tiles"], ["mid", "K W F H V Y"]];
 const RR_BAG = Object.entries(BAG).map(([c, n]) => c.repeat(n)).join("");
 // each word goes in the first kind it fits: a bingo uses all seven; a vowel dump is at least 60% vowels (the
 // Vowel-heavy words rule); a consonant dump has 4 or more letters and one vowel at most
@@ -583,7 +583,7 @@ const RR_CATS = [
 const rrCat = w => RR_CATS.find(c => c.test(w)).id;
 const rrLens = () => store.get("rackLens", [3, 4, 5, 6, 7]);
 const rrWords = rack => { const rc = counts(rack), lens = rrLens(), out = []; for (let n = 2; n <= rack.length; n++) if (lens.includes(n)) for (const w of BYLEN[n] || []) if (!blanksNeeded(w, rc)) out.push(w); return out; };
-const RR_OK = { rand: () => true, bingo: r => ANA.has(alpha(r)), vowels: r => vowels(r) >= 5, cons: r => vowels(r) <= 1, power: r => /[JQXZ]/.test(r) };
+const RR_OK = { rand: () => true, bingo: r => ANA.has(alpha(r)), vowels: r => vowels(r) >= 5, cons: r => vowels(r) <= 1, power: r => /[JQXZ]/.test(r), mid: r => (r.match(/[KWFHVY]/g) || []).length >= 2 };
 function dealRummage(kind) {
   for (let i = 0; i < 2000; i++) {
     const rack = shuffle([...RR_BAG]).slice(0, 7).join("");
@@ -637,6 +637,13 @@ function rrCoach(G) {
   if (bingos.length && !bingos.some(w => found.has(w))) notes.push(["There was a bingo", `${list(bingos)}${G.found.some(w => w.length >= 5) ? "" : " · you stopped at short words, so try looking for a 7 first next time."}`]);
   const lens = [3, 4, 5, 6].map(n => [n, G.words.filter(w => w.length === n), G.found.filter(w => w.length === n).length]).filter(([, ws, f]) => ws.length >= 3 && !f);
   if (lens.length && G.found.length) notes.push([`No ${lens.map(([n]) => n + "s").join(" or ")}`, lens.map(([n, ws]) => `${ws.length} ${n}s, like ${list(ws.sort((a, b) => DICT.get(a).p - DICT.get(b).p))}`).join("<br>")]);
+  // a K W F H V Y rack: how you did on the short words that use those tiles, and the patterns of the ones missed
+  const odd = [...new Set(G.rack.match(/[KWFHVY]/g) || [])];
+  if (G.kind === "mid" && odd.length) {
+    const ws = G.words.filter(w => w.length <= 5 && odd.some(c => w.includes(c))), miss = ws.filter(w => !found.has(w)).sort((a, b) => DICT.get(a).p - DICT.get(b).p);
+    if (ws.length) notes.push([`Short words with the ${odd.join(", ")}: ${ws.length - miss.length} of ${ws.length}`, miss.length
+      ? miss.slice(0, 4).map(w => `${chip(w)} <span class="small">${patternOf(w).slice(0, -1).join(" · ")}</span>`).join("<br>") : "You found every one."]);
+  }
   const top = best(missed, (a, b) => score(b) - score(a));
   if (top && score(top) >= 10) notes.push([`Highest score you missed: ${score(top)}`, `${chip(top)} on face value, leaving ${leaveOf(top) || "nothing"}.`]);
   const rich = missed.filter(w => w.length >= 4 && G.found.some(f => f.length < w.length && [...f].every(ch => w.includes(ch)) && !blanksNeeded(f, counts(w))));
@@ -780,7 +787,7 @@ function viewRack() {
     const study = [...tally].sort((a, b) => b[1] - a[1]).slice(0, 6);
     const kinds = RR_CATS.map(c => { const all = G.words.filter(w => rrCat(w) === c.id); return { c, all, got: all.filter(w => found.has(w)), miss: all.filter(w => !found.has(w)).sort((a, b) => b.length - a.length || DICT.get(a).p - DICT.get(b).p) }; }).filter(k => k.all.length);
     // a tapped missed word: what it means and the lists it's in
-    const detail = w => `<div class="rr-pick"><div class="rr-head"><a class="w" href="#w/${w}">${w}</a><span class="small">${score(w)} points · open the word ›</span></div><p>${esc(DICT.get(w)?.d || "")}</p><div class="rr-ls">${lists.get(w).map(g => `<a class="badge plain" href="#lists/${g.id}">${esc(g.name)}</a>`).join("") || `<span class="small">Not in a list to study</span>`}</div></div>`;
+    const detail = w => `<div class="rr-pick"><div class="rr-head"><a class="w" href="#w/${w}">${w}</a><span class="small">${score(w)} points · open the word ›</span></div><p>${esc(DICT.get(w)?.d || "")}</p>${w.length <= 5 ? `<p class="small">Pattern: ${patternOf(w).join(" · ")}</p>` : ""}<div class="rr-ls">${lists.get(w).map(g => `<a class="badge plain" href="#lists/${g.id}">${esc(g.name)}</a>`).join("") || `<span class="small">Not in a list to study</span>`}</div></div>`;
     const panes = {
       missed: () => missed.length ? `<div class="card rr-pane">${kinds.filter(k => k.miss.length).map(k => `<div class="rr-grp"><div class="rr-head"><b>${k.c.name}</b><span class="small">missed ${k.miss.length} of ${k.all.length}</span></div>
           <div class="words">${k.miss.map(w => `<button type="button" class="w rr-m ${pick === w ? "on" : ""}" data-rrw="${w}">${w}</button>`).join("")}</div>${k.miss.includes(pick) ? detail(pick) : ""}</div>`).join("")}
