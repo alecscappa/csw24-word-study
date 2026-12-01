@@ -103,7 +103,15 @@ async function rvCheck() {
   return rvHelper;
 }
 const rvSpeed = () => store.get("reviewSpeed", "full");
+// games saved before gcgStandIn had ? as the rack of a pass or time penalty, which Macondo can't take once both
+// blanks are down: give those lines a letter still unseen at that point
+const gcgMend = gcg => {
+  const L = gcg.split("\n");
+  L.forEach((l, i) => { const m = l.match(/^(>[^:]+:\s+)\?(\s+(?:-\s|\(time\)))/); if (m) L[i] = m[1] + gcgStandIn(gcgParse(L.slice(0, i).join("\n")).board) + l.slice(m[0].length - m[2].length); });
+  return L.join("\n");
+};
 async function rvStart(g) {
+  if (g.gcg && !g.woog) { const m = gcgMend(g.gcg); if (m !== g.gcg) { g.gcg = m; gamesSave(); } }
   try {
     const j = await rvFetch("/review", { method: "POST", body: JSON.stringify(g.woog ? { woogles: g.woog, speed: rvSpeed() } : { gcg: g.gcg, speed: rvSpeed() }) });
     g.job = { id: j.id, state: j.state, done: 0, total: 0, speed: rvSpeed() }; g.err = ""; gamesSave(); rvWatch();
