@@ -23,6 +23,9 @@
 * { box-sizing: border-box; }
 /* room for a scrollbar is kept on every page, so the header and tabs don't shift between pages that scroll and ones that don't */
 html { scrollbar-gutter: stable; }
+/* on a phone the page mustn't bounce past its ends or slide sideways to show blank background */
+html, body { overscroll-behavior: none; overflow-x: clip; }
+html { background: var(--bg); }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.55 var(--body); }
 /* quick taps (✓ then Next) mustn't double-tap zoom the page on a phone; pinch zoom still works */
 html, body, button, a, input, label { touch-action: manipulation; }
